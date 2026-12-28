@@ -3,7 +3,7 @@ import SwiftUI
 // plain .primary shapes get washed out on glass. with an opacity on it they don't, even at 1
 let ink = Color.primary.opacity(1)
 // clear glass so it bends what's behind it, with a light wash so the icons still read over text
-let lens = Glass.clear.tint(Color(nsColor: .windowBackgroundColor).opacity(0.5))
+let lens = Glass.clear.tint(Color(nsColor: .windowBackgroundColor).opacity(0.3))
 
 // one piece of glass, one color. the only things that move are the highlight, the dot and what you're holding
 struct BarView: View {
