@@ -310,14 +310,14 @@ func run() {
     }
     print(startTap() ? "cursor hold: ready" : "cursor hold: off, no Accessibility")
 
-    show("1/5 mouse around like normal, stay off the top", 8)
-    show("2/5 slide along the very top edge. the cursor shouldn't move", 12)
-    show("3/5 press down hard on the top edge a few times. nothing should click", 8)
-    show("4/5 rest a finger on the top edge, mouse with another finger below", 10)
+    show("1/5 mouse around like normal, stay off the top", 6)
+    show("2/5 slide along the very top edge. the cursor shouldn't move", 8)
+    show("3/5 press down hard on the top edge a few times. nothing should click", 6)
+    show("4/5 rest a finger on the top edge, mouse with another finger below", 8)
     print("\n== 5/5 keep sliding along the top edge and remember which letter feels best")
     for i in feels.indices {
         shared.withLockUnchecked { $0.feel = i }
-        show(feels[i].0, 7)
+        show(feels[i].0, 5)
     }
     report()
 }
