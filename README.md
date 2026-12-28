@@ -8,11 +8,24 @@
 
 ![the bars](docs/bars.png)
 
-Rest a finger on the top edge of your trackpad and a glass bar opens at the bottom of the screen. Slide, and every button and notch ticks under your finger. It's the trackpad's own haptic motor, the same one that fakes the click. The bar changes with the app you're in.
+Rest a finger on the top edge of your trackpad and a glass bar opens at the bottom of the screen. Slide, and every button and notch ticks under your finger, using the trackpad's own haptic motor.
 
-## run it
+Think of it like the Dynamic Island, but for your fingers. It's a little companion to whatever app you're in: it shows up when you reach for it, has the few things you'd want right then, and folds away when you lift.
 
-You need a MacBook on macOS 26, and Xcode.
+## get it
+
+1. Download [Trackbar.dmg](https://github.com/nithinaru/trackbar/releases/latest/download/Trackbar.dmg) and drag Trackbar into Applications.
+2. Open it. macOS will block it the first time, because it isn't signed with a paid Apple developer account. Go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**.
+3. Trackbar walks you through the rest.
+
+You need macOS 26 or later and a MacBook, or a Magic Trackpad.
+
+It asks for Accessibility. That's how it holds the cursor still while you're on the strip.
+
+<details>
+<summary>rather build it yourself?</summary>
+
+You need Xcode.
 
 ```sh
 git clone https://github.com/nithinaru/trackbar
@@ -20,7 +33,9 @@ cd trackbar
 ./run.sh
 ```
 
-Turn on Trackbar in Accessibility when it asks. That's how it holds the cursor still while you're on the strip.
+Building it again resets the Accessibility switch. Turn it back on and you're good.
+
+</details>
 
 ## use it
 
@@ -38,19 +53,30 @@ Rather use the bottom edge? Switch it in the menu bar. Thumbs rest there, so the
 
 ## what's on it
 
+In most apps you get brightness, volume, mute, play and Mission Control. Some apps get their own bar.
+
+<details>
+<summary><b>see the bar for each app</b></summary>
+
 | in | you get |
 | --- | --- |
 | Spotify, Music | album cover, scrubber, previous, play, next |
 | Chrome, Safari, Arc, Dia | slide through your tabs, back, forward, new tab |
 | Figma | zoom wheel, undo, redo, hide the UI |
 | Final Cut, CapCut | jog wheel, play, undo |
-| everywhere else | brightness, volume, mute, play, Mission Control |
+
+</details>
 
 Top or bottom edge, strip size, haptic strength and a switch for each app are in the menu bar. **F1** is film mode: ticks you can hear and a mini trackpad on screen (fn+F1 if yours does brightness).
 
 ## add your own app
 
-One small file in `Sources/Trackbar/Bars`:
+It's one small file. If you make one, open a pull request.
+
+<details>
+<summary>show me</summary>
+
+Goes in `Sources/Trackbar/Bars`:
 
 ```swift
 extension AppBar {
@@ -65,7 +91,7 @@ extension AppBar {
 
 Then add `.notes` to `AppBar.all`. Icons are SF Symbols, numbers are key codes.
 
-If you make one, open a pull request.
+</details>
 
 ## how it works
 
@@ -79,7 +105,7 @@ If you make one, open a pull request.
 - Nothing you do gets recorded or sent anywhere. The only thing it downloads is the album cover, from Spotify.
 - macOS asks once before it can talk to Spotify, Music or your browser.
 - It leans on private frameworks, so a macOS update could break it, and it can't go on the App Store.
-- Building it again resets the Accessibility switch. Turn it back on and you're good.
+- After an update, macOS wants a fresh yes. Remove Trackbar from the Accessibility list with the minus button, then open it again.
 - I've only tested it on a 14" M3 Pro. The Figma, Arc, Final Cut and CapCut bars use their normal shortcuts, but I haven't tried them in the real apps yet.
 
 ## poke at it
@@ -87,7 +113,9 @@ If you make one, open a pull request.
 ```sh
 .build/release/Trackbar --check                  # fake fingers through the real logic
 .build/release/Trackbar --demo                   # fake finger on the real bar, prints the frame rate
-.build/release/Trackbar --shot out.png spotify   # finder spotify chrome figma video settings setup error film, + dark
+.build/release/Trackbar --demo hammer            # switches apps as fast as it can, to shake out crashes
+.build/release/Trackbar --shot out.png spotify   # any bar or screen, + dark. names are in Shot.swift
+./tools/release.sh                               # makes the dmg
 ./tools/probe.sh                                 # raw touches, cursor hold and haptics
 ```
 

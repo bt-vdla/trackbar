@@ -8,6 +8,8 @@ import SwiftUI
     var bottom: Bool { didSet { d.set(bottom, forKey: "bottom"); apply() } }          // which edge
     var strength: Double { didSet { d.set(strength, forKey: "strength"); apply() } }
     var off: Set<String> { didSet { d.set(Array(off), forKey: "off"); changed() } }
+    var welcomed: Bool { didSet { d.set(welcomed, forKey: "welcomed") } }
+    var ready = false          // Accessibility is on and the strip is live
     @ObservationIgnored var changed: () -> Void = {}
 
     private init() {
@@ -15,6 +17,7 @@ import SwiftUI
         strip = d.double(forKey: "strip")
         strength = d.double(forKey: "strength")
         bottom = d.bool(forKey: "bottom")
+        welcomed = d.bool(forKey: "welcomed")
         off = Set(d.stringArray(forKey: "off") ?? [])
     }
 
@@ -30,9 +33,15 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var s = Settings.shared
     let film: Film
+    var help: () -> Void = {}
+    var seen: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            if !s.ready {
+                Button { SetupView.openAccess() } label: { Label("Turn On Accessibility", systemImage: "exclamationmark.triangle.fill").frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent)
+            }
             Picker("Edge", selection: $s.bottom) {
                 Text("Top").tag(false)
                 Text("Bottom").tag(true)
@@ -52,10 +61,13 @@ struct SettingsView: View {
             }
             Divider()
             toggle("Film Mode (F1)", Binding(get: { film.on }, set: { film.on = $0 }))
+            Button("How It Works", action: help).buttonStyle(.plain)
+            Link("Report a Bug", destination: URL(string: "https://github.com/nithinaru/trackbar/issues")!).foregroundStyle(.primary)
             Button("Quit Trackbar") { NSApp.terminate(nil) }.keyboardShortcut("q").buttonStyle(.plain).foregroundStyle(.secondary)
         }
         .padding(16)
         .frame(width: 250)
+        .onAppear(perform: seen)
     }
 
     private func row(_ name: String, _ value: String, @ViewBuilder _ slider: () -> some View) -> some View {

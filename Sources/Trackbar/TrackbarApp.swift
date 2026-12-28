@@ -13,9 +13,12 @@ enum Main {
 }
 
 struct TrackbarApp: App {
+    static let icon = "rectangle.topthird.inset.filled"
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     var body: some Scene {
-        MenuBarExtra("Trackbar", systemImage: "rectangle.topthird.inset.filled") { SettingsView(film: delegate.film) }
+        MenuBarExtra("Trackbar", systemImage: TrackbarApp.icon) {
+            SettingsView(film: delegate.film, help: { delegate.welcome.open() }, seen: { delegate.welcome.unpoint() })
+        }
             .menuBarExtraStyle(.window)
     }
 }
@@ -23,6 +26,8 @@ struct TrackbarApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = Model()
     lazy var film = Film(model)
+    lazy var welcome = Welcome(model)
+    private var stuck = false   // wrong folder or no trackpad, nothing else to do
     private var panel: Panel?
     private var setup: NSWindow?
     private var away = false
@@ -31,8 +36,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         // two of us would fight over the cursor
         if let id = Bundle.main.bundleIdentifier, NSRunningApplication.runningApplications(withBundleIdentifier: id).count > 1 { return NSApp.terminate(nil) }
+        // straight off the disk image macOS runs a throwaway copy, and Accessibility won't stick to that
+        let home = Bundle.main.bundlePath
+        if home.hasPrefix("/Volumes/") || home.contains("/AppTranslocation/") { stuck = true; return ask(.move) }
         let pad = Trackpad.shared
-        guard pad.open() else { return ask(.trackpad) }
+        guard pad.open() else { stuck = true; return ask(.trackpad) }
         Motor.shared.open(pad.id)
 
         let p = Panel(BarView(m: model).padding(.bottom, 16), size: CGSize(width: AppBar.size.width + 80, height: 140))
@@ -47,6 +55,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         f1()
         begin()
+        // --welcome menu, to jump to a page
+        let a = CommandLine.arguments
+        if let i = a.firstIndex(of: "--welcome") {
+            let page = a.count > i + 1 ? ["access": Welcome.Step.access, "play": .play, "menu": .menu][a[i + 1]] : nil
+            DispatchQueue.main.async { self.welcome.open(page ?? .hello) }
+        } else if !Settings.shared.welcomed { DispatchQueue.main.async { self.welcome.open() } }
+    }
+
+    // opened again while it's already running. say hi instead of looking broken
+    func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if welcome.isOpen { welcome.front() }
+        else if stuck { setup?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
+        else if !Settings.shared.ready { ask(.access) }
+        else { welcome.open(.menu) }
+        return false
     }
 
     // the bar follows whatever app's in front
@@ -72,12 +95,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // nothing listens to the strip until the cursor hold works, or you'd be clicking stuff under it
     private func begin() {
         guard CursorHold.shared.start() else {
-            ask(.access)
+            // the welcome asks for it itself
+            if welcome.isOpen { welcome.go(.access) } else { ask(.access, quietly: !Settings.shared.welcomed) }
             Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] t in
                 guard AXIsProcessTrusted(), CursorHold.shared.start() else { return }
                 t.invalidate()
                 self?.setup?.close()
                 self?.listen()
+                self?.welcome.allowed()
             }
             return
         }
@@ -85,10 +110,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func listen() {
+        Settings.shared.ready = true
         Trackpad.shared.onEvent = { [model] e, t in model.handle(e, t) }
         CursorHold.shared.onPress = { [model] in model.press() }
         CursorHold.shared.onLost = { [weak self] in
             Trackpad.shared.onEvent = nil
+            Settings.shared.ready = false
             self?.model.letGo()
             self?.begin()
         }
@@ -100,9 +127,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func ask(_ need: SetupView.Need) {
+    private func ask(_ need: SetupView.Need, quietly: Bool = false) {
         // this also gets us into the Accessibility list
         if need == .access { _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): false] as CFDictionary) }
+        if quietly { return }
         setup?.close()
         let w = NSWindow(contentViewController: NSHostingController(rootView: SetupView(need: need)))
         w.styleMask = [.titled, .closable, .fullSizeContentView]
@@ -110,6 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         w.title = "Trackbar"
         w.titleVisibility = .hidden
         w.isReleasedWhenClosed = false
+        w.setContentSize(w.contentViewController!.view.fittingSize)
         w.center()
         w.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)

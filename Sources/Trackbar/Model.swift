@@ -66,11 +66,11 @@ import Observation
             switch o {
             case .show: show()
             case .hover(let h): hover = h
-            case .tick: Motor.shared.tick(.edge)
+            case .tick: tick(.edge)
             case .press(let i, let tapped):
                 let c = bar.controls[i]
                 pulses[c.id, default: 0] += 1
-                if tapped { Motor.shared.tick(.firm) } else { Motor.shared.onTick?(.firm) }   // a real press already clicks by itself
+                if tapped { tick(.firm) } else if !posed { Motor.shared.onTick?(.firm) }   // a real press already clicks by itself
                 if c.onIcon != nil { readings[c.id, default: Reading()].on.toggle() }   // flip now, the refresh corrects it
                 if !posed { Do.q.async(execute: c.run) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.refresh() }
@@ -84,6 +84,8 @@ import Observation
             }
         }
     }
+
+    private func tick(_ k: Tick) { if !posed { Motor.shared.tick(k) } }
 
     // --- show + hide ---
     private func show() {
@@ -136,7 +138,7 @@ import Observation
     private func grab(_ i: Int) {
         grabbed = i
         Trackpad.shared.lock.with { Trackpad.shared.strip.grabbed = true }
-        Motor.shared.tick(.notch)
+        tick(.notch)
         let r = readings[bar.controls[i].id] ?? Reading()
         atEnd = false
         switch bar.controls[i].kind {
@@ -184,7 +186,7 @@ import Observation
         spun = min(max(v, 0), 1)
         // a proper thud when you hit the end, once
         let end = v <= 0 || v >= 1
-        if end, !atEnd { Motor.shared.tick(.firm); lastNotch = Int((spun * Double(n)).rounded()) }
+        if end, !atEnd { tick(.firm); lastNotch = Int((spun * Double(n)).rounded()) }
         atEnd = end
         if !end { notch(Int((spun * Double(n)).rounded()), at: spun * Double(n)) }
     }
@@ -193,7 +195,7 @@ import Observation
         guard n != lastNotch else { return }
         if let pos, abs(pos - Double(lastNotch)) < 0.6 { return }   // resting on an edge shouldn't rattle
         lastNotch = n
-        Motor.shared.tick(.notch)
+        tick(.notch)
     }
 
     private func drop(cancel: Bool) {
@@ -203,7 +205,7 @@ import Observation
         Trackpad.shared.lock.with { Trackpad.shared.strip.grabbed = false }
         guard !cancel, !posed else { return }
         if c.kind == .song, r.seconds > 0 { let v = r.value; Do.q.async { c.write(v) } }
-        if c.kind == .picker, !r.items.isEmpty { Motor.shared.tick(.firm); let i = r.index; Do.q.async { c.step(i) } }
+        if c.kind == .picker, !r.items.isEmpty { tick(.firm); let i = r.index; Do.q.async { c.step(i) } }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.refresh() }
     }
 

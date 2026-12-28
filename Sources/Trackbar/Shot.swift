@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Trackbar --shot out.png [finder|spotify|chrome|figma|video|setup|settings|film] [dark]
+// Trackbar --shot out.png [finder|spotify|chrome|figma|video|hello|allow|try|menu|setup|move|error|settings|film] [dark]
 // poses the real views in a real window, since glass only renders on screen
 enum Shot {
     @MainActor static func run(_ path: String, _ name: String) -> Never {
@@ -19,7 +19,18 @@ enum Shot {
         case "video": m.pose(.video, [:], x: 0.6, hover: 1, grabbed: 1)
         default: m.pose(.everywhere, ["Brightness": Reading(value: 0.8), "Volume": zoomed, "Play or Pause": CommandLine.arguments.contains("song") ? song(0.38) : Reading()], x: 0.5, hover: 1, grabbed: 1)
         }
-        let size = CGSize(width: 900, height: 420)
+        let hi = Welcome(m), page = ["hello": Welcome.Step.hello, "allow": .access, "try": .play, "menu": .menu][name]
+        if let page { hi.go(page) }
+        // a fake finger goes through the real checklist. done = it lifts too
+        if page == .play {
+            m.visible = false; m.touching = false; m.hover = nil; m.grabbed = nil
+            for i in 0...20 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2 + Double(i) * 0.02) { m.handle(i == 0 ? .down(0.1) : .move(0.1 + Double(i) * 0.03), now()) }
+            }
+            if CommandLine.arguments.contains("done") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { m.handle(.up, now()) } }
+        }
+        if page != nil, !CommandLine.arguments.contains("hidden") { hi.icon = .zero }
+        let size = page == nil ? CGSize(width: 900, height: name == "settings" ? 640 : 420) : WelcomeView.size
         let view = ZStack {
             LinearGradient(colors: dark ? [Color(red: 0.08, green: 0.1, blue: 0.25), Color(red: 0.4, green: 0.16, blue: 0.4), Color(red: 0.75, green: 0.35, blue: 0.3)]
                                         : [Color(red: 0.55, green: 0.76, blue: 0.95), Color(red: 0.93, green: 0.8, blue: 0.85), Color(red: 0.98, green: 0.7, blue: 0.5)],
@@ -36,7 +47,9 @@ enum Shot {
                 Circle().fill(.blue.opacity(0.45)).frame(width: 210).offset(x: 250, y: 80)
             }
             switch name {
+            case _ where page != nil: WelcomeView(w: hi)
             case "setup": SetupView(need: .access).background(.background, in: .rect(cornerRadius: 20))
+            case "move": SetupView(need: .move).background(.background, in: .rect(cornerRadius: 20))
             case "error": SetupView(need: .trackpad).background(.background, in: .rect(cornerRadius: 20))
             case "settings": SettingsView(film: Film(m)).glassEffect(.regular, in: .rect(cornerRadius: 16)).scaleEffect(0.95)
             case "film": VStack { PadView(m: m); BarView(m: m).padding(.bottom, 30) }
@@ -57,7 +70,7 @@ enum Shot {
         w.level = .floating
         w.center()
         w.orderFrontRegardless()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { exit(save(w, path) ? 0 : 1) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (page == .hello ? 4.4 : page == .play ? 1.6 : 0.8)) { exit(save(w, path) ? 0 : 1) }
         app.run()
         exit(1)
     }

@@ -27,6 +27,16 @@ final class Demo: NSObject {
         if t - t0 > 0.3 { gaps.append(t - last) }
         last = t
         let s = t - t0
+        // --demo hammer: switch apps as fast as we can with a finger down. it used to crash
+        if CommandLine.arguments.contains("hammer") {
+            if state == 0 { state = 1; m.handle(.down(0.5), t) }
+            m.use(AppBar.all.randomElement()!)
+            m.handle(.move(.random(in: 0...1)), t)
+            if Int.random(in: 0..<40) == 0 { m.handle(.up, t); m.handle(.down(.random(in: 0...1)), t) }
+            if Int.random(in: 0..<90) == 0 { m.letGo(); state = 0 }
+            if s > 15 { print("survived \(gaps.count) switches"); exit(0) }
+            return
+        }
         func ease(_ a: Double, _ b: Double, _ from: Double, _ to: Double) -> Double {
             let k = min(max((s - from) / (to - from), 0), 1)
             return a + (b - a) * k * k * (3 - 2 * k)

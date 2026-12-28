@@ -21,15 +21,15 @@ import AVFoundation
 struct PadView: View {
     let m: Model
     var body: some View {
-        let w = 224.0, h = w * 7680 / 12480, strip = h * Settings.shared.strip
+        let w = 224.0, h = w * 7680 / 12480, strip = h * Settings.shared.strip, low = Settings.shared.bottom
         let touching = m.touching
-        ZStack(alignment: .topLeading) {
+        ZStack(alignment: low ? .bottomLeading : .topLeading) {
             Rectangle().fill(.primary.opacity(touching ? 0.16 : 0.08)).frame(height: strip)
             Circle().fill(ink).frame(width: 13, height: 13)
-                .position(x: 10 + m.x * (w - 20), y: strip / 2)
+                .position(x: 10 + m.x * (w - 20), y: low ? h - strip / 2 : strip / 2)
                 .opacity(touching ? 1 : 0)
         }
-        .frame(width: w, height: h, alignment: .topLeading)
+        .frame(width: w, height: h, alignment: low ? .bottomLeading : .topLeading)
         .clipShape(.rect(cornerRadius: 16))
         .glassEffect(lens, in: .rect(cornerRadius: 16))
         .animation(.easeOut(duration: 0.15), value: touching)

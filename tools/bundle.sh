@@ -1,0 +1,29 @@
+#!/bin/bash
+# wraps a built binary in a signed app. tools/bundle.sh <binary> <where.app>
+set -e
+bin=$1 app=$2
+cd "$(dirname "$0")/.."
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "$bin" "$app/Contents/MacOS/Trackbar"
+xcrun actool Icon/Trackbar.icon --compile "$app/Contents/Resources" --platform macosx --minimum-deployment-target 26.0 \
+  --app-icon Trackbar --output-partial-info-plist .build/icon.plist > /dev/null 2>&1 || echo "no icon, that part needs full Xcode"
+cat > "$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.nithinaru.trackbar</string>
+<key>CFBundleName</key><string>Trackbar</string>
+<key>CFBundleExecutable</key><string>Trackbar</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>$(cat VERSION)</string>
+<key>CFBundleVersion</key><string>$(cat VERSION)</string>
+<key>CFBundleIconFile</key><string>Trackbar</string>
+<key>CFBundleIconName</key><string>Trackbar</string>
+<key>LSMinimumSystemVersion</key><string>26.0</string>
+<key>LSUIElement</key><true/>
+<key>NSAppleEventsUsageDescription</key><string>So the bar can show your song and tabs, and switch them.</string>
+</dict></plist>
+PLIST
+# hardened, so nothing else can load itself into trackbar and borrow its Accessibility
+codesign --force --options runtime --entitlements Trackbar.entitlements --sign - "$app" 2>/dev/null
