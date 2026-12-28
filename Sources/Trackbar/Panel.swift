@@ -34,6 +34,13 @@ final class Panel: NSPanel {
             let v = s.visibleFrame
             setFrameOrigin(CGPoint(x: s.frame.midX - frame.width / 2, y: top ? v.maxY - frame.height - 12 : v.minY))
             orderFrontRegardless()
+            // started behind the lock screen, it can get stuck on one desktop. asking again unsticks it
+            if !isOnActiveSpace {
+                let all = collectionBehavior
+                collectionBehavior = []
+                collectionBehavior = all
+                orderFrontRegardless()
+            }
         } else {
             let w = DispatchWorkItem { [weak self] in self?.orderOut(nil) }
             going = w
