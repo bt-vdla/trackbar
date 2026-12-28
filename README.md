@@ -93,4 +93,4 @@ If you make one, open a pull request.
 
 [nospeaker](https://github.com/os6/nospeaker) for working out the haptic motor.
 
-MIT
+MIT license. Independent project, not affiliated with Apple.
