@@ -1,0 +1,10 @@
+.build/
+*.app
+.DS_Store
+*.mov
+*.MOV
+*.mp4
+tools/touches
+
+# stays on my mac
+HANDOFF.md
