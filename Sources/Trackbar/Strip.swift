@@ -33,6 +33,7 @@ struct Strip {
     private(set) var owned: Set<Int32> = []
     private var seen: Set<Int32> = []
     private var lead: Int32?
+    private var landed: (at: Double, x: Float, y: Float) = (0, 0, 0)
     private var others = 0
     private var otherMovedAt = -1.0, lastOwnedAt = -1.0, lastFrameAt = -1.0
 
@@ -41,7 +42,22 @@ struct Strip {
         let ids = Set(down.map(\.id))
         for f in down where !seen.contains(f.id) {
             // thumbs brush the top edge while typing, and palms sit on the very sides
-            if f.pad.pos.y > edge, !typing, (0.01...0.99).contains(f.pad.pos.x) { owned.insert(f.id) }
+            if f.pad.pos.y > edge, !typing, (0.01...0.99).contains(f.pad.pos.x) {
+                if owned.isEmpty { landed = (t, f.pad.pos.x, f.pad.pos.y) }
+                owned.insert(f.id)
+            }
+        }
+        // two fingers together = scrolling, not us. a thumb parked at the bottom doesn't count
+        if !grabbed, !owned.isEmpty {
+            let fresh = t - landed.at < 0.25
+            let working = down.filter { $0.pad.pos.y > 0.2 }
+            let joined = working.contains { !seen.contains($0.id) }
+            if owned.count > 1 || (fresh && joined && working.count > 1) { owned = [] }
+            // same if it heads straight up or down right after landing
+            if fresh, let f = down.first(where: { owned.contains($0.id) }) {
+                let dx = abs(f.pad.pos.x - landed.x), dy = abs(f.pad.pos.y - landed.y)
+                if dy > 0.05, dy > dx { owned = [] }
+            }
         }
         seen = ids
         owned.formIntersection(ids)

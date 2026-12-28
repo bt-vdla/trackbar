@@ -14,11 +14,11 @@ enum Check {
         var s = Strip()
         expect(s.frame([f(1, 0.5, 0.9)], at: 1) == .down(0.5), "landing in the strip starts a touch")
         expect(s.holdsMoves(1) && s.holdsClicks(1), "and holds the cursor and clicks")
-        _ = s.frame([f(1, 0.5, 0.9), f(2, 0.4, 0.4, vx: 1)], at: 1.02)
-        expect(!s.holdsMoves(1.02) && !s.holdsClicks(1.02), "a second finger below works normally")
-        _ = s.frame([f(1, 0.6, 0.9, vx: 1), f(2, 0.4, 0.4)], at: 1.2)
-        expect(s.holdsMoves(1.2), "strip finger sliding while another rests stays held")
-        expect(!s.holdsMoves(2), "lets go if frames stop")
+        _ = s.frame([f(1, 0.5, 0.9), f(2, 0.4, 0.4, vx: 1)], at: 1.4)
+        expect(!s.holdsMoves(1.4) && !s.holdsClicks(1.4), "a second finger below works normally")
+        _ = s.frame([f(1, 0.6, 0.9, vx: 1), f(2, 0.4, 0.4)], at: 1.6)
+        expect(s.holdsMoves(1.6), "strip finger sliding while another rests stays held")
+        expect(!s.holdsMoves(2.4), "lets go if frames stop")
         s = Strip(); _ = s.frame([f(1, 0.5, 0.9)], at: 1)
         expect(s.frame([f(1, 0.5, 0.6)], at: 1.1) == .cancel && !s.holdsMoves(1.3), "dragging down out of the strip gives the cursor back")
         s = Strip(); _ = s.frame([f(1, 0.5, 0.9)], at: 1); s.grabbed = true
@@ -29,6 +29,21 @@ enum Check {
         expect(s.frame([f(4, 0.5, 0.95)], at: 1, typing: true) == nil, "ignored while typing")
         s = Strip(); _ = s.frame([f(1, 0.5, 0.9)], at: 1)
         expect(s.frame([], at: 1.1) == .up, "lifting ends it")
+
+        // --- scrolling never wakes it ---
+        s = Strip()
+        expect(s.frame([f(1, 0.4, 0.9), f(2, 0.6, 0.92)], at: 1) == nil && !s.holdsClicks(1), "two fingers landing in the strip is a scroll")
+        s = Strip(); _ = s.frame([f(1, 0.4, 0.9)], at: 1)
+        expect(s.frame([f(1, 0.4, 0.9), f(2, 0.6, 0.7)], at: 1.05) == .cancel && !s.holdsClicks(1.05), "so is a second finger right behind the first")
+        expect(s.frame([f(1, 0.4, 0.95)], at: 1.3) == nil, "and the one left over doesn't count")
+        s = Strip(); _ = s.frame([f(2, 0.6, 0.7)], at: 1)
+        expect(s.frame([f(1, 0.4, 0.9), f(2, 0.6, 0.7)], at: 1.05) == nil, "or the top finger landing second")
+        s = Strip(); _ = s.frame([f(1, 0.4, 0.85)], at: 1)
+        expect(s.frame([f(1, 0.41, 0.92)], at: 1.05) == .cancel, "or one that goes straight up")
+        s = Strip(); _ = s.frame([f(9, 0.5, 0.02)], at: 1)
+        expect(s.frame([f(9, 0.5, 0.02), f(1, 0.4, 0.9)], at: 2).map { if case .down = $0 { true } else { false } } == true, "a thumb parked at the bottom is fine")
+        s = Strip(); _ = s.frame([f(1, 0.4, 0.9)], at: 1)
+        expect(s.frame([f(1, 0.5, 0.91)], at: 1.05) != .cancel, "sliding sideways still works")
 
         // --- what the finger means --- button, slider, button
         let z = [Hand.Zone(range: 0.0...0.2, drags: false), Hand.Zone(range: 0.22...0.7, drags: true), Hand.Zone(range: 0.72...1, drags: false)]
