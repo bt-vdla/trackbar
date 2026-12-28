@@ -5,6 +5,7 @@ import AppKit
 final class CursorHold {
     static let shared = CursorHold()
     var onPress: (() -> Void)?      // a real press down in the strip. called on main
+    var onLost: (() -> Void)?       // Accessibility got switched off
     private var tap: CFMachPort?
     private var eaten: Set<Int64> = []   // buttons whose down we ate. tap thread only
     var running: Bool { tap != nil }
@@ -28,9 +29,18 @@ final class CursorHold {
         return true
     }
 
+    func stop() {
+        guard let p = tap else { return }
+        tap = nil
+        CGEvent.tapEnable(tap: p, enable: false)
+        CFMachPortInvalidate(p)   // its thread runs out of things to do and ends
+        onLost?()
+    }
+
     private func eats(_ type: CGEventType, _ e: CGEvent) -> Bool {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            // turning it back on after you've switched us off in Settings would freeze your clicks, so don't
+            if AXIsProcessTrusted() { if let tap { CGEvent.tapEnable(tap: tap, enable: true) } } else { DispatchQueue.main.async { self.stop() } }
             return false
         }
         let pad = Trackpad.shared, t = now()
@@ -38,7 +48,9 @@ final class CursorHold {
         let fromPad = e.getIntegerValueField(.mouseEventSubtype) == 3   // a plugged in mouse is 0, leave it alone
         switch type {
         case .mouseMoved:
-            return fromPad && pad.lock.with { pad.strip.holdsMoves(t) }
+            if fromPad, pad.lock.with({ pad.strip.holdsMoves(t) }) { return true }
+            if Cursor.hidden { DispatchQueue.main.async { Cursor.hide(false) } }   // you're mousing again
+            return false
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             guard fromPad, pad.lock.with({ pad.strip.holdsClicks(t) }) else { return false }
             eaten.insert(button)

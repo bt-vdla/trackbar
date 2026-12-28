@@ -22,6 +22,7 @@ import Observation
     @ObservationIgnored private var spun = 0.0
     @ObservationIgnored private var lastNotch = 0
     @ObservationIgnored private var atEnd = false
+    @ObservationIgnored private var heard = 0.0   // last time the trackpad said anything
     @ObservationIgnored private var pending: [String: Double] = [:]   // newest slider value not sent yet
     @ObservationIgnored var onShow: (Bool) -> Void = { _ in }
 
@@ -35,12 +36,14 @@ import Observation
     }
 
     func handle(_ e: Strip.Event, _ t: Double) {
+        heard = now()
         switch e {
         case .down(let nx):
             x = nx
             linger = 0.8   // long enough to lift and tap
             touching = true
             hiding?.cancel()
+            if visible, !posed { Cursor.hide(true) }
             run(hand.down(nx, t, shown: visible, zones))
         case .move(let nx):
             if nx != x { x = nx }
@@ -51,6 +54,12 @@ import Observation
     }
 
     func press() { run(hand.press(zones)) }
+
+    // sleep, lock, or anything else that means your finger's not really there anymore
+    func letGo() {
+        if touching { run(hand.up(now(), cancelled: true, zones)) }
+        if visible { hide(after: 0) }
+    }
 
     private func run(_ outs: [Hand.Out]) {
         for o in outs {
@@ -82,8 +91,13 @@ import Observation
         guard !visible else { return }
         onShow(true)
         visible = true
+        if !posed { Cursor.hide(true); Trackpad.shared.lock.with { Trackpad.shared.strip.open = true } }
         refresh()
-        polling = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.refresh() }
+        polling?.invalidate()
+        polling = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            if self.touching, !self.posed, now() - self.heard > 1 { self.letGo() } else { self.refresh() }
+        }
     }
 
     private func hide(after s: Double) {
@@ -94,6 +108,7 @@ import Observation
             self.polling?.invalidate()
             self.visible = false
             self.hover = nil
+            if !self.posed { Cursor.hide(false); Trackpad.shared.lock.with { Trackpad.shared.strip.open = false } }
             self.onShow(false)
         }
         hiding = w

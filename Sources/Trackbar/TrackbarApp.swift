@@ -25,9 +25,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var film = Film(model)
     private var panel: Panel?
     private var setup: NSWindow?
+    private var away = false
 
     func applicationDidFinishLaunching(_ n: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        // two of us would fight over the cursor
+        if let id = Bundle.main.bundleIdentifier, NSRunningApplication.runningApplications(withBundleIdentifier: id).count > 1 { return NSApp.terminate(nil) }
         let pad = Trackpad.shared
         guard pad.open() else { return ask(.trackpad) }
         Motor.shared.open(pad.id)
@@ -39,6 +42,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Settings.shared.changed = { [weak self] in self?.follow() }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.follow() }
         Settings.shared.apply()
+        Cover.arrived = { [model] in if model.visible { model.refresh() } }
+        naps()
 
         f1()
         begin()
@@ -46,10 +51,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // the bar follows whatever app's in front
     private func follow() {
-        let bar = AppBar.for(NSWorkspace.shared.frontmostApplication?.bundleIdentifier, off: Settings.shared.off)
+        let bar = away ? nil : AppBar.for(NSWorkspace.shared.frontmostApplication?.bundleIdentifier, off: Settings.shared.off)
         if let bar { model.use(bar) }
         let edge = bar == nil ? 2 : Float(1 - Settings.shared.strip)   // 2 = no strip at all
         Trackpad.shared.lock.with { Trackpad.shared.strip.edge = edge }
+        if bar == nil { model.letGo() }
+    }
+
+    // no strip on the lock screen, or while someone else is logged in
+    private func naps() {
+        func on(_ c: NotificationCenter, _ n: String, _ gone: Bool) {
+            c.addObserver(forName: .init(n), object: nil, queue: .main) { [weak self] _ in self?.away = gone; self?.follow() }
+        }
+        let ws = NSWorkspace.shared.notificationCenter, all = DistributedNotificationCenter.default()
+        on(all, "com.apple.screenIsLocked", true); on(all, "com.apple.screenIsUnlocked", false)
+        on(ws, NSWorkspace.sessionDidResignActiveNotification.rawValue, true); on(ws, NSWorkspace.sessionDidBecomeActiveNotification.rawValue, false)
+        ws.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [model] _ in model.letGo() }
     }
 
     // nothing listens to the strip until the cursor hold works, or you'd be clicking stuff under it
@@ -70,11 +87,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func listen() {
         Trackpad.shared.onEvent = { [model] e, t in model.handle(e, t) }
         CursorHold.shared.onPress = { [model] in model.press() }
+        CursorHold.shared.onLost = { [weak self] in
+            Trackpad.shared.onEvent = nil
+            self?.model.letGo()
+            self?.begin()
+        }
+        // macOS doesn't always say when the switch gets turned off
+        Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { t in
+            guard !AXIsProcessTrusted() else { return }
+            t.invalidate()
+            CursorHold.shared.stop()
+        }
     }
 
     private func ask(_ need: SetupView.Need) {
         // this also gets us into the Accessibility list
         if need == .access { _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): false] as CFDictionary) }
+        setup?.close()
         let w = NSWindow(contentViewController: NSHostingController(rootView: SetupView(need: need)))
         w.styleMask = [.titled, .closable, .fullSizeContentView]
         w.titlebarAppearsTransparent = true

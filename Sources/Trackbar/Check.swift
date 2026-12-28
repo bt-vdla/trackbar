@@ -15,12 +15,19 @@ enum Check {
         expect(s.frame([f(1, 0.5, 0.9)], at: 1) == .down(0.5), "landing in the strip starts a touch")
         expect(s.holdsMoves(1) && s.holdsClicks(1), "and holds the cursor and clicks")
         _ = s.frame([f(1, 0.5, 0.9), f(2, 0.4, 0.4, vx: 1)], at: 1.4)
-        expect(!s.holdsMoves(1.4) && !s.holdsClicks(1.4), "a second finger below works normally")
-        _ = s.frame([f(1, 0.6, 0.9, vx: 1), f(2, 0.4, 0.4)], at: 1.6)
-        expect(s.holdsMoves(1.6), "strip finger sliding while another rests stays held")
+        expect(s.holdsMoves(1.4) && s.holdsClicks(1.4), "once you're in, a second finger can't move the cursor")
+        _ = s.frame([f(1, 0.6, 0.9), f(2, 0.4, 0.4)], at: 1.6)
         expect(!s.holdsMoves(2.4), "lets go if frames stop")
         s = Strip(); _ = s.frame([f(1, 0.5, 0.9)], at: 1)
         expect(s.frame([f(1, 0.5, 0.6)], at: 1.1) == .cancel && !s.holdsMoves(1.3), "dragging down out of the strip gives the cursor back")
+        s = Strip(); _ = s.frame([f(1, 0.5, 0.9)], at: 1); _ = s.frame([f(1, 0.6, 0.88)], at: 1.1)
+        expect(s.frame([f(1, 0.7, 0.4)], at: 1.6) != .cancel && s.holdsMoves(1.6), "sliding then drifting way below the strip keeps the cursor still")
+        s = Strip(); _ = s.frame([f(1, 0.5, 0.9)], at: 1); _ = s.frame([f(1, 0.5, 0.9)], at: 2)
+        expect(s.frame([f(1, 0.5, 0.6)], at: 2.1) == .cancel, "resting then dragging straight down is mousing")
+        s = Strip(); s.open = true
+        expect(s.frame([f(1, 0.5, 0.7)], at: 1) == .down(0.5) && s.holdsMoves(1), "landing a bit low counts while the bar's up")
+        s = Strip(); s.open = true
+        expect(s.frame([f(1, 0.4, 0.7), f(2, 0.6, 0.7)], at: 1) == nil, "but two fingers still scroll")
         s = Strip(); _ = s.frame([f(1, 0.5, 0.9)], at: 1); s.grabbed = true
         expect(s.frame([f(1, 0.5, 0.6)], at: 1.1) == .move(0.5), "unless you're holding a slider")
         s = Strip(); _ = s.frame([f(3, 0.5, 0.6)], at: 1)

@@ -1,32 +1,87 @@
-import Foundation
+import AppKit
 
 extension AppBar {
-    static let spotify = player("Spotify", "com.spotify.client", length: "(duration of current track) / 1000")
-    static let music = player("Music", "com.apple.Music", length: "duration of current track")
+    static let spotify = player(.spotify)
+    static let music = player(.music)
 
-    private static func player(_ name: String, _ app: String, length: String) -> AppBar {
-        let tell = "tell application id \"\(app)\" to "
-        let song = """
-        tell application id "\(app)"
-            if player state is stopped then return {0, 0, "Nothing playing"}
-            return {player position, \(length), (name of current track) & " · " & (artist of current track)}
-        end tell
-        """
-        return AppBar(name: name, apps: [app], controls: [
-            .button("Previous", "backward.fill") { _ = Do.script(tell + "previous track", keep: true) },
-            .button("Play or Pause", "play.fill", onIcon: "pause.fill",
-                    isOn: { Do.script(tell + "return player state is playing", keep: true).0?.booleanValue ?? false }) { _ = Do.script(tell + "playpause", keep: true) },
-            .button("Next", "forward.fill") { _ = Do.script(tell + "next track", keep: true) },
-            .song("Song", get: {
-                let (r, denied) = Do.script(song, keep: true)
-                guard let r, r.numberOfItems == 3 else { return Reading(title: denied ? Do.needsOK : "Nothing playing") }
-                let at = r.atIndex(1)?.doubleValue ?? 0, len = r.atIndex(2)?.doubleValue ?? 0
-                return Reading(value: len > 0 ? min(at / len, 1) : 0, title: r.atIndex(3)?.stringValue ?? "", seconds: len)
-            }, set: { v in
-                // ask for the length again, the song might've changed under us. always write the number the same way, whatever the locale
-                let f = String(format: "%.5f", locale: Locale(identifier: "en_US_POSIX"), v)
-                _ = Do.script("tell application id \"\(app)\" to set player position to (\(f) * (\(length)))")
-            }),
+    private static func player(_ p: Player) -> AppBar {
+        AppBar(name: p.name, apps: [p.app], controls: [
+            .song("Song", get: { p.song() }, set: { p.seek($0) }),
+            .button("Previous", "backward.fill") { p.tell("previous track") },
+            .button("Play or Pause", "play.fill", onIcon: "pause.fill", isOn: { p.playing }) { p.tell("playpause") },
+            .button("Next", "forward.fill") { p.tell("next track") },
         ])
+    }
+}
+
+// spotify and music speak nearly the same applescript
+struct Player {
+    let name: String, app: String
+    let length: String   // in seconds
+    let art: String      // spotify gives a link, music an id we look the picture up with
+
+    static let spotify = Player(name: "Spotify", app: "com.spotify.client", length: "(duration of current track) / 1000", art: "artwork url of current track")
+    static let music = Player(name: "Music", app: "com.apple.Music", length: "duration of current track", art: "persistent ID of current track")
+
+    var running: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: app).isEmpty }
+    // running check first, or asking a closed app opens it
+    var playing: Bool { running && ask("return player state is playing").0?.booleanValue ?? false }
+    func tell(_ what: String) { if running { _ = ask(what) } }
+    private func ask(_ what: String) -> (NSAppleEventDescriptor?, denied: Bool) { Do.script("tell application id \"\(app)\" to \(what)", keep: true) }
+
+    func song() -> Reading {
+        guard running else { return Reading(title: "Nothing playing") }
+        // ads, radio and local files are all missing something, so every bit gets its own try
+        let (r, denied) = Do.script("""
+        tell application id "\(app)"
+            if player state is stopped then return {}
+            set {a, l, n, b, c} to {0, 0, "", "", ""}
+            try
+                set a to player position
+            end try
+            try
+                set l to \(length)
+            end try
+            try
+                set n to name of current track
+            end try
+            try
+                set b to artist of current track
+            end try
+            try
+                set c to \(art)
+            end try
+            return {a, l, n, b, c, player state is playing}
+        end tell
+        """, keep: true)
+        guard let r, r.numberOfItems == 6 else { return Reading(title: denied ? Do.needsOK : "Nothing playing") }
+        func text(_ i: Int) -> String { r.atIndex(i)?.stringValue ?? "" }
+        func number(_ i: Int) -> Double { let v = r.atIndex(i)?.doubleValue ?? 0; return v.isFinite ? max(v, 0) : 0 }
+        let at = number(1), len = number(2)
+        return Reading(value: len > 0 ? min(at / len, 1) : 0, on: r.atIndex(6)?.booleanValue ?? false, title: text(3).isEmpty ? name : text(3),
+                       by: text(4), cover: cover(text(5)), seconds: len)
+    }
+
+    private func cover(_ key: String) -> Cover? {
+        if app == Player.spotify.app { return Cover.from(url: key) }
+        return Cover.from(id: key) { Do.script("tell application id \"\(app)\" to return raw data of artwork 1 of current track", keep: true).0?.data }
+    }
+
+    func seek(_ v: Double) {
+        guard running else { return }
+        // ask for the length again, the song might've changed under us. always write the number the same way, whatever the locale
+        let f = String(format: "%.5f", locale: Locale(identifier: "en_US_POSIX"), v)
+        _ = Do.script("tell application id \"\(app)\" to set player position to (\(f) * (\(length)))")
+    }
+
+    // what's on right now, for the everywhere bar. never the reason macOS asks for permission
+    static func now() -> Reading {
+        let up = [spotify, music].filter { $0.running && $0.allowed }
+        guard let p = up.first(where: \.playing) ?? up.first else { return Reading() }
+        return p.song()
+    }
+    private var allowed: Bool {
+        guard var d = NSAppleEventDescriptor(bundleIdentifier: app).aeDesc?.pointee else { return false }
+        return AEDeterminePermissionToAutomateTarget(&d, typeWildCard, typeWildCard, false) == noErr
     }
 }

@@ -41,11 +41,11 @@ final class Demo: NSObject {
         case ..<3.8:
             if state == 2 {
                 state = 3
-                m.readings["Song"] = Reading(value: 0.2, title: "Midnight City · M83", seconds: 243)
+                m.readings["Song"] = Shot.song(0.2)
                 m.use(.spotify)
-                m.handle(.down(0.7), t)
+                m.handle(.down(0.2), t)
             }
-        case ..<5.6: m.handle(.move(ease(0.7, 0.9, 3.8, 5.4)), t)
+        case ..<5.6: m.handle(.move(ease(0.2, 0.5, 3.8, 5.4)), t)
         case ..<5.8: if state == 3 { state = 4; m.handle(.up, t) }
         case ..<7: break
         default:

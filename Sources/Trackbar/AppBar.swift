@@ -5,6 +5,8 @@ struct Reading: Equatable {
     var value = 0.0            // 0...1 for sliders
     var on = false             // swaps in the second icon
     var title = ""
+    var by = ""                // artist
+    var cover: Cover?
     var items: [String] = []   // for the picker
     var index = 0
     var seconds = 0.0          // song length
@@ -37,7 +39,7 @@ struct Control: Identifiable {
         Control(name: name, icon: icon, kind: .slider(notches: notches), width: width, read: { Reading(value: get()) }, write: set)
     }
     static func song(_ name: String, get: @escaping () -> Reading, set: @escaping (Double) -> Void) -> Control {
-        Control(name: name, icon: "music.note", kind: .song, width: 5, read: get, write: set)
+        Control(name: name, icon: "music.note", kind: .song, width: 6, read: get, write: set)
     }
     static func jog(_ name: String, _ icon: String, every: Double = 0.03, width: Double = 4, _ step: @escaping (Int) -> Void) -> Control {
         Control(name: name, icon: icon, kind: .jog(every: every), width: width, step: step)

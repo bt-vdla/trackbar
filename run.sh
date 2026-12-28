@@ -6,6 +6,7 @@ swift build -c release
 app=.build/Trackbar.app
 new=$(shasum .build/release/Trackbar Icon/Trackbar.icon/icon.json Icon/Trackbar.icon/Assets/* Trackbar.entitlements run.sh | shasum)
 pkill -x Trackbar || true
+for _ in $(seq 30); do pgrep -x Trackbar > /dev/null || break; sleep 0.1; done   # it quits if it sees another copy
 
 if [ "$new" != "$(cat .build/built 2>/dev/null)" ] || [ ! -d "$app" ]; then
   rm -rf "$app"

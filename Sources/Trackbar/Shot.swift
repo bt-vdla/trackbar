@@ -10,13 +10,14 @@ enum Shot {
         // flip = light bar over a dark page, or the other way round
         app.appearance = NSAppearance(named: dark != CommandLine.arguments.contains("flip") ? .darkAqua : .aqua)
         m.visible = true
+        flat = CommandLine.arguments.contains("flat")
         let zoomed = Reading(value: 0.62)
         switch name {
-        case "spotify": m.pose(.spotify, ["Song": Reading(value: 0.38, title: "Midnight City · M83", seconds: 243), "Play or Pause": Reading(on: true)], x: 0.68, hover: 3, grabbed: 3)
+        case "spotify": m.pose(.spotify, ["Song": song(0.38), "Play or Pause": Reading(on: true)], x: 0.4, hover: 0, grabbed: 0)
         case "chrome": m.pose(.chrome, ["Tabs": Reading(items: ["Inbox", "trackbar", "Liquid Glass | Apple Developer", "X", "Figma", "Docs", "YouTube"], index: 2)], x: 0.5, hover: 2, grabbed: 2)
         case "figma": m.pose(.figma, [:], x: 0.52, hover: 2, grabbed: 2)
         case "video": m.pose(.video, [:], x: 0.6, hover: 1, grabbed: 1)
-        default: m.pose(.everywhere, ["Brightness": Reading(value: 0.8), "Volume": zoomed], x: 0.5, hover: 1, grabbed: 1)
+        default: m.pose(.everywhere, ["Brightness": Reading(value: 0.8), "Volume": zoomed, "Play or Pause": CommandLine.arguments.contains("song") ? song(0.38) : Reading()], x: 0.5, hover: 1, grabbed: 1)
         }
         let size = CGSize(width: 900, height: 420)
         let view = ZStack {
@@ -44,6 +45,14 @@ enum Shot {
         }
         .frame(width: size.width, height: size.height)
 
+        // flat = no glass, but it works with the screen asleep
+        if flat {
+            let r = ImageRenderer(content: view.environment(\.colorScheme, dark ? .dark : .light))
+            r.scale = 2
+            guard let i = r.cgImage, let png = NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:]) else { exit(1) }
+            exit((try? png.write(to: URL(fileURLWithPath: path))) == nil ? 1 : 0)
+        }
+
         let w = Panel(view, size: size)   // same kind of window as the real thing
         w.level = .floating
         w.center()
@@ -51,6 +60,19 @@ enum Shot {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { exit(save(w, path) ? 0 : 1) }
         app.run()
         exit(1)
+    }
+
+    // made up song with a made up cover, so nobody's real album ends up in the pictures
+    static func song(_ at: Double, playing: Bool = true) -> Reading {
+        let art = NSImage(size: NSSize(width: 256, height: 256), flipped: false) { r in
+            NSGradient(colors: [NSColor(red: 0.1, green: 0.13, blue: 0.42, alpha: 1), NSColor(red: 0.93, green: 0.33, blue: 0.42, alpha: 1), NSColor(red: 1, green: 0.72, blue: 0.4, alpha: 1)])!.draw(in: r, angle: 90)
+            NSColor(red: 1, green: 0.93, blue: 0.75, alpha: 1).setFill()
+            NSBezierPath(ovalIn: NSRect(x: 68, y: 74, width: 120, height: 120)).fill()
+            NSColor(red: 0.1, green: 0.13, blue: 0.42, alpha: 1).setFill()
+            for (i, h) in [30.0, 14, 9, 5].enumerated() { NSRect(x: 0, y: [0.0, 44, 74, 98][i], width: 256, height: h).fill() }
+            return true
+        }
+        return Reading(value: at, on: playing, title: "Low Tide", by: "Sunday Static", cover: Cover("sample", art), seconds: 243)
     }
 
     // our own window, so this doesn't need screen recording

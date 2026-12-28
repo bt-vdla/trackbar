@@ -5,23 +5,29 @@ let ink = Color.primary.opacity(1)
 // clear glass so it bends what's behind it, with a light wash so the icons still read over text
 let lens = Glass.clear.tint(Color(nsColor: .windowBackgroundColor).opacity(0.3))
 
+// --shot flat only. glass can't draw off screen
+var flat = false
+private struct Glassy: ViewModifier {
+    func body(content: Content) -> some View {
+        if flat { content.background(Color(nsColor: .windowBackgroundColor).opacity(0.6), in: .capsule) } else { content.glassEffect(lens, in: .capsule) }
+    }
+}
+
 // one piece of glass, one color. the only things that move are the highlight, the dot and what you're holding
 struct BarView: View {
     let m: Model
     @Environment(\.accessibilityReduceMotion) private var calm
 
     var body: some View {
-        ZStack {
-            if m.visible {
-                glass.transition(calm ? .opacity : .scale(scale: 0.9, anchor: .bottom).combined(with: .opacity).combined(with: .offset(y: 10)))
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .animation(calm ? .easeOut(duration: 0.15) : .spring(duration: 0.34, bounce: 0.24), value: m.visible)
+        glass
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .animation(calm ? .easeOut(duration: 0.15) : .spring(duration: 0.42, bounce: m.visible ? 0.26 : 0), value: m.visible)
     }
 
+    // opens out of a little pill and folds back into one
     private var glass: some View {
-        ZStack(alignment: .topLeading) {
+        let full = m.visible || calm
+        return ZStack(alignment: .topLeading) {
             Highlight(m: m, calm: calm)
             Controls(m: m, bar: m.bar, zones: m.zones)
             .id(m.bar.id)
@@ -30,7 +36,14 @@ struct BarView: View {
         }
         .frame(width: AppBar.size.width, height: AppBar.size.height, alignment: .topLeading)
         .animation(.smooth(duration: 0.3), value: m.bar.id)
-        .glassEffect(lens, in: .capsule)
+        .scaleEffect(full ? 1 : 0.6)
+        .opacity(m.visible ? 1 : 0)
+        .frame(width: full ? AppBar.size.width : 130, height: full ? AppBar.size.height : 34)
+        .clipShape(.capsule)
+        .modifier(Glassy())
+        .scaleEffect(m.grabbed != nil && !calm ? 1.025 : 1, anchor: .bottom)   // leans in while you hold something
+        .animation(.spring(duration: 0.3, bounce: 0.3), value: m.grabbed != nil)
+        .opacity(m.visible ? 1 : 0)
     }
 }
 
@@ -114,7 +127,13 @@ private struct ControlView: View {
     }
 
     private var button: some View {
-        icon
+        ZStack {
+            if let c = r.cover {
+                Art(cover: c, size: 40, playing: true).overlay { RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.35)) }
+                icon.foregroundStyle(.white).scaleEffect(0.8)
+            } else { icon }
+        }
+        .animation(.smooth(duration: 0.3), value: r.cover)
             .scaleEffect(on ? 1.22 : 1)   // so you can tell which one you've got
             .animation(.spring(duration: 0.22, bounce: 0.35), value: on)
             .symbolEffect(.bounce.down, options: .speed(1.6), value: m.pulses[c.id] ?? 0)
@@ -131,18 +150,30 @@ private struct ControlView: View {
     }
 
     private var song: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 8) {
-                Text(r.title).fontWeight(.semibold).lineLimit(1)
-                Spacer(minLength: 0)
+        HStack(spacing: 12) {
+            Art(cover: r.cover, size: 46, playing: r.on || r.title.isEmpty)
+            VStack(spacing: 5) {
+                HStack(spacing: 6) {
+                    Text(r.title).fontWeight(.semibold).layoutPriority(1)
+                    Text(r.by).foregroundStyle(ink.opacity(0.65))
+                    Spacer(minLength: 0)
+                    if r.seconds > 0 { Dance(on: r.on && m.visible, tint: r.cover?.tint ?? ink) }
+                }
+                .font(.system(size: 13)).lineLimit(1)
+                .id(r.title).transition(.blurReplace)
                 if r.seconds > 0 {
-                    Text("\(clock(r.value * r.seconds)) / \(clock(r.seconds))").monospacedDigit().foregroundStyle(ink.opacity(0.7)).fixedSize()
+                    HStack(spacing: 8) {
+                        Text(clock(r.value * r.seconds))
+                        Track(value: r.value, held: held)
+                        Text("-" + clock(r.seconds.rounded(.down) - (r.value * r.seconds).rounded(.down)))
+                    }
+                    .font(.system(size: 11, weight: .medium)).monospacedDigit()
+                    .foregroundStyle(ink.opacity(held ? 1 : 0.65))
                 }
             }
-            .font(.system(size: 12))
-            Track(value: r.value, held: held).frame(height: 10)
+            .animation(.smooth(duration: 0.35), value: r.title)
         }
-        .padding(.horizontal, 18)
+        .padding(.leading, 14).padding(.trailing, 16)
         .frame(maxHeight: .infinity)
     }
 
@@ -167,7 +198,54 @@ private struct ControlView: View {
         .frame(maxHeight: .infinity)
     }
 
-    private func clock(_ s: Double) -> String { String(format: "%d:%02d", Int(s) / 60, Int(s) % 60) }
+    private func clock(_ s: Double) -> String {
+        let n = Int(s), tail = String(format: "%02d", n % 60)
+        return n >= 3600 ? String(format: "%d:%02d:", n / 3600, n / 60 % 60) + tail : "\(n / 60):" + tail   // podcasts get long
+    }
+}
+
+// shrinks a little when paused, swaps with a soft blur
+private struct Art: View {
+    let cover: Cover?
+    let size: Double
+    let playing: Bool
+    var body: some View {
+        ZStack {
+            if let c = cover {
+                Image(nsImage: c.image).resizable().interpolation(.high).scaledToFill().frame(width: size, height: size)
+                    .id(c.key).transition(.blurReplace)
+            } else {
+                Rectangle().fill(.primary.opacity(0.1))
+                Image(systemName: "music.note").font(.system(size: size * 0.4, weight: .medium)).foregroundStyle(ink.opacity(0.6))
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(.rect(cornerRadius: size / 4))
+        .scaleEffect(playing ? 1 : 0.88)
+        .animation(.spring(duration: 0.4, bounce: 0.3), value: playing)
+        .animation(.smooth(duration: 0.35), value: cover)
+    }
+}
+
+// the little bars next to the song, in the album's color
+private struct Dance: View {
+    let on: Bool
+    let tint: Color
+    @Environment(\.accessibilityReduceMotion) private var calm
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !on || calm)) { t in
+            let s = t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1000)
+            HStack(spacing: 2) {
+                ForEach(0..<5, id: \.self) { i in
+                    let k = Double(i), wave = abs(sin(s * (3.1 + k * 0.7) + k * 1.9)) * (0.6 + 0.4 * sin(s * 1.7 + k))
+                    Capsule().fill(tint).frame(width: 2.5, height: on ? 3 + 11 * max(wave, 0) : 3)
+                }
+            }
+            .frame(height: 14)
+        }
+        .animation(.smooth(duration: 0.25), value: on)
+        .accessibilityHidden(true)
+    }
 }
 
 // gets fatter while you hold it
