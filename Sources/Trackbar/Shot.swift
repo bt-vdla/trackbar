@@ -1,0 +1,53 @@
+import SwiftUI
+
+// Trackbar --shot out.png [finder|spotify|chrome|figma|video|setup|settings|film] [dark]
+// poses the real views in a real window, since glass only renders on screen
+enum Shot {
+    @MainActor static func run(_ path: String, _ name: String) -> Never {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        let dark = CommandLine.arguments.contains("dark"), m = Model()
+        app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        m.visible = true
+        let zoomed = Reading(value: 0.62)
+        switch name {
+        case "spotify": m.pose(.spotify, ["Song": Reading(value: 0.38, title: "Midnight City · M83", seconds: 243), "Play or Pause": Reading(on: true)], x: 0.68, hover: 3, grabbed: 3)
+        case "chrome": m.pose(.chrome, ["Tabs": Reading(items: ["Inbox", "trackbar", "Liquid Glass | Apple Developer", "X", "Figma", "Docs", "YouTube"], index: 2)], x: 0.5, hover: 2, grabbed: 2)
+        case "figma": m.pose(.figma, [:], x: 0.52, hover: 2, grabbed: 2)
+        case "video": m.pose(.video, [:], x: 0.6, hover: 1, grabbed: 1)
+        default: m.pose(.everywhere, ["Brightness": Reading(value: 0.8), "Volume": zoomed], x: 0.5, hover: 1, grabbed: 1)
+        }
+        let size = CGSize(width: 900, height: 420)
+        let view = ZStack {
+            LinearGradient(colors: dark ? [Color(red: 0.08, green: 0.1, blue: 0.25), Color(red: 0.4, green: 0.16, blue: 0.4), Color(red: 0.75, green: 0.35, blue: 0.3)]
+                                        : [Color(red: 0.55, green: 0.76, blue: 0.95), Color(red: 0.93, green: 0.8, blue: 0.85), Color(red: 0.98, green: 0.7, blue: 0.5)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            switch name {
+            case "setup": SetupView(need: .access).background(.background, in: .rect(cornerRadius: 20))
+            case "error": SetupView(need: .trackpad).background(.background, in: .rect(cornerRadius: 20))
+            case "settings": SettingsView(film: Film(m)).glassEffect(.regular, in: .rect(cornerRadius: 16)).scaleEffect(0.95)
+            case "film": VStack { PadView(m: m); BarView(m: m).padding(.bottom, 30) }
+            default: BarView(m: m).padding(.bottom, 60)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+
+        let w = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        w.contentView = NSHostingView(rootView: view)
+        w.level = .floating
+        w.center()
+        w.orderFrontRegardless()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { exit(save(w, path) ? 0 : 1) }
+        app.run()
+        exit(1)
+    }
+
+    // our own window, so this doesn't need screen recording
+    private static func save(_ w: NSWindow, _ path: String) -> Bool {
+        typealias Grab = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let p = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
+              let img = unsafeBitCast(p, to: Grab.self)(.null, 1 << 3, UInt32(w.windowNumber), 1 | 8)?.takeRetainedValue(),
+              let png = NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:]) else { print("couldn't grab the window"); return false }
+        do { try png.write(to: URL(fileURLWithPath: path)); return true } catch { print("couldn't save: \(error)"); return false }
+    }
+}

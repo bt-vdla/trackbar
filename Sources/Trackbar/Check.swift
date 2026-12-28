@@ -1,0 +1,67 @@
+import Foundation
+
+// Trackbar --check: fake fingers through the real logic. no trackpad needed
+enum Check {
+    static func run() -> Bool {
+        var ok = true
+        func expect(_ yes: Bool, _ what: String) { print(yes ? "ok  " : "FAIL", what); if !yes { ok = false } }
+        func f(_ id: Int32, _ x: Float, _ y: Float, vx: Float = 0) -> Finger {
+            Finger(id: id, pad: MTReadout(pos: MTPoint(x: x, y: y), vel: MTPoint(x: vx, y: 0)), size: 0.8)
+        }
+        expect(MemoryLayout<Finger>.stride == 96, "finger is 96 bytes")
+
+        // --- who owns the touch ---
+        var s = Strip()
+        expect(s.frame([f(1, 0.5, 0.9)], at: 1) == .down(0.5), "landing in the strip starts a touch")
+        expect(s.holdsMoves(1) && s.holdsClicks(1), "and holds the cursor and clicks")
+        _ = s.frame([f(1, 0.5, 0.9), f(2, 0.4, 0.4, vx: 1)], at: 1.02)
+        expect(!s.holdsMoves(1.02) && !s.holdsClicks(1.02), "a second finger below works normally")
+        _ = s.frame([f(1, 0.6, 0.9, vx: 1), f(2, 0.4, 0.4)], at: 1.2)
+        expect(s.holdsMoves(1.2), "strip finger sliding while another rests stays held")
+        expect(!s.holdsMoves(2), "lets go if frames stop")
+        s = Strip(); _ = s.frame([f(1, 0.5, 0.9)], at: 1)
+        expect(s.frame([f(1, 0.5, 0.6)], at: 1.1) == .cancel && !s.holdsMoves(1.3), "dragging down out of the strip gives the cursor back")
+        s = Strip(); _ = s.frame([f(1, 0.5, 0.9)], at: 1); s.grabbed = true
+        expect(s.frame([f(1, 0.5, 0.6)], at: 1.1) == .move(0.5 * 1), "unless you're holding a slider")
+        s = Strip(); _ = s.frame([f(3, 0.5, 0.6)], at: 1)
+        expect(s.frame([f(3, 0.5, 0.95)], at: 1.1) == nil && !s.holdsMoves(1.1), "sliding up from below never triggers")
+        s = Strip()
+        expect(s.frame([f(4, 0.5, 0.95)], at: 1, typing: true) == nil, "ignored while typing")
+        s = Strip(); _ = s.frame([f(1, 0.5, 0.9)], at: 1)
+        expect(s.frame([], at: 1.1) == .up, "lifting ends it")
+
+        // --- what the finger means --- button, slider, button
+        let z = [Hand.Zone(range: 0.0...0.2, drags: false), Hand.Zone(range: 0.22...0.7, drags: true), Hand.Zone(range: 0.72...1, drags: false)]
+        var h = Hand()
+        expect(h.down(0.1, 0, shown: false, z).isEmpty && h.move(0.1, 0.05, z).isEmpty, "nothing before 80 ms")
+        expect(h.move(0.1, 0.09, z) == [.show, .hover(0)], "resting shows the bar")
+        expect(h.move(0.3, 0.12, z) == [.hover(1), .tick], "crossing an edge ticks once")
+        expect(h.move(0.215, 0.14, z).isEmpty, "wobbling on the edge doesn't")
+        _ = h.move(0.4, 0.2, z)
+        expect(h.move(0.4, 0.39, z) == [.grab(1)], "pausing on a slider grabs it")
+        expect(h.move(0.9, 0.5, z) == [.drag(1, 0.5)], "and it keeps the finger past its edge")
+        expect(h.up(0.6, cancelled: false, z) == [.drop(1), .lift], "lifting drops it")
+        h = Hand(); _ = h.down(0.1, 0, shown: false, z)
+        expect(h.up(0.05, cancelled: false, z) == [.lift], "a tap you couldn't see does nothing")
+        h = Hand(); _ = h.down(0.1, 0, shown: true, z)
+        expect(h.up(0.1, cancelled: false, z) == [.press(0, tapped: true), .lift], "a tap on a visible button presses it")
+        h = Hand(); _ = h.down(0.1, 0, shown: true, z)
+        expect(h.press(z) == [.press(0, tapped: false)] && h.up(0.1, cancelled: false, z) == [.lift], "a hard press fires once, not twice")
+        h = Hand()
+        expect(h.down(0.4, 0, shown: true, z) == [.show, .hover(1), .grab(1)], "landing on a visible slider grabs it")
+
+        h = Hand(); _ = h.down(0.4, 0, shown: true, z)
+        expect(h.swap([z[0]]) == 0 && h.move(0.5, 0.1, [z[0]]).isEmpty && h.up(0.2, cancelled: false, [z[0]]) == [.lift], "switching apps mid-touch lets go cleanly")
+
+        // --- bars ---
+        for b in AppBar.all {
+            let zs = b.zones
+            let tidy = zip(zs, zs.dropFirst()).allSatisfy { $0.range.upperBound < $1.range.lowerBound } && zs.last!.range.upperBound < 1
+            let min = zs.map { ($0.range.upperBound - $0.range.lowerBound) * AppBar.size.width }.min()!
+            expect(tidy && min >= 28 && Set(b.controls.map(\.id)).count == b.controls.count, "\(b.name) bar fits, smallest control \(Int(min)) pt")
+        }
+        expect(AppBar.for("com.spotify.client", off: [])?.id == "Spotify" && AppBar.for("x.y", off: [])?.id == "Everywhere" && AppBar.for("com.spotify.client", off: ["Spotify"]) == nil, "right bar for the app")
+        print(String(format: "this mac: volume %.2f, muted %@, brightness %.2f", Do.volume, Do.muted ? "yes" : "no", Do.brightness))
+        return ok
+    }
+}

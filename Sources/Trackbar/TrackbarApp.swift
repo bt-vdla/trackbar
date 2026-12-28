@@ -1,0 +1,101 @@
+import SwiftUI
+import Carbon.HIToolbox
+
+@main
+enum Main {
+    @MainActor static func main() {
+        let a = CommandLine.arguments
+        if a.contains("--check") { exit(Check.run() ? 0 : 1) }
+        if let i = a.firstIndex(of: "--shot"), a.count > i + 1 { Shot.run(a[i + 1], a.count > i + 2 ? a[i + 2] : "finder") }
+        if a.contains("--demo") { Demo.run() }
+        TrackbarApp.main()
+    }
+}
+
+struct TrackbarApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
+    var body: some Scene {
+        MenuBarExtra("Trackbar", systemImage: "rectangle.topthird.inset.filled") { SettingsView(film: delegate.film) }
+            .menuBarExtraStyle(.window)
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let model = Model()
+    lazy var film = Film(model)
+    private var panel: Panel?
+    private var setup: NSWindow?
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+        let pad = Trackpad.shared
+        guard pad.open() else { return ask(.trackpad) }
+        Motor.shared.open(pad.id)
+
+        let p = Panel(BarView(m: model).padding(.bottom, 16), size: CGSize(width: AppBar.size.width + 80, height: 140))
+        panel = p
+        model.onShow = { p.present($0) }
+
+        Settings.shared.changed = { [weak self] in self?.follow() }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.follow() }
+        Settings.shared.apply()
+
+        f1()
+        begin()
+    }
+
+    // the bar follows whatever app's in front
+    private func follow() {
+        let bar = AppBar.for(NSWorkspace.shared.frontmostApplication?.bundleIdentifier, off: Settings.shared.off)
+        if let bar { model.use(bar) }
+        let edge = bar == nil ? 2 : Float(1 - Settings.shared.strip)   // 2 = no strip at all
+        Trackpad.shared.lock.with { Trackpad.shared.strip.edge = edge }
+    }
+
+    // nothing listens to the strip until the cursor hold works, or you'd be clicking stuff under it
+    private func begin() {
+        guard CursorHold.shared.start() else {
+            ask(.access)
+            Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] t in
+                guard AXIsProcessTrusted(), CursorHold.shared.start() else { return }
+                t.invalidate()
+                self?.setup?.close()
+                self?.listen()
+            }
+            return
+        }
+        listen()
+    }
+
+    private func listen() {
+        Trackpad.shared.onEvent = { [model] e, t in model.handle(e, t) }
+        CursorHold.shared.onPress = { [model] in model.press() }
+    }
+
+    private func ask(_ need: SetupView.Need) {
+        // this also gets us into the Accessibility list
+        if need == .access { _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): false] as CFDictionary) }
+        let w = NSWindow(contentViewController: NSHostingController(rootView: SetupView(need: need)))
+        w.styleMask = [.titled, .closable, .fullSizeContentView]
+        w.titlebarAppearsTransparent = true
+        w.title = "Trackbar"
+        w.titleVisibility = .hidden
+        w.isReleasedWhenClosed = false
+        w.center()
+        w.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        setup = w
+    }
+
+    // F1 anywhere (fn+F1 if yours is the brightness key)
+    private func f1() {
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), { _, _, me in
+            let d = Unmanaged<AppDelegate>.fromOpaque(me!).takeUnretainedValue()
+            d.film.on.toggle()
+            return noErr
+        }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), nil)
+        var ref: EventHotKeyRef?
+        RegisterEventHotKey(UInt32(kVK_F1), 0, EventHotKeyID(signature: 0x54_52_4B_42, id: 1), GetApplicationEventTarget(), 0, &ref)
+    }
+}
