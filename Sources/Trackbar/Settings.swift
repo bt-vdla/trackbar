@@ -5,6 +5,7 @@ import SwiftUI
     @ObservationIgnored private let d = UserDefaults.standard
 
     var strip: Double { didSet { d.set(strip, forKey: "strip"); apply() } }         // share of the pad
+    var bottom: Bool { didSet { d.set(bottom, forKey: "bottom"); apply() } }          // which edge
     var strength: Double { didSet { d.set(strength, forKey: "strength"); apply() } }
     var off: Set<String> { didSet { d.set(Array(off), forKey: "off"); changed() } }
     @ObservationIgnored var changed: () -> Void = {}
@@ -13,13 +14,14 @@ import SwiftUI
         d.register(defaults: ["strip": 0.18, "strength": 0.7])
         strip = d.double(forKey: "strip")
         strength = d.double(forKey: "strength")
+        bottom = d.bool(forKey: "bottom")
         off = Set(d.stringArray(forKey: "off") ?? [])
     }
 
     func apply() {
         Motor.shared.strength = Float(strength)
         let edge = Float(1 - strip)
-        Trackpad.shared.lock.with { Trackpad.shared.strip.edge = edge }
+        Trackpad.shared.lock.with { Trackpad.shared.strip.edge = edge; Trackpad.shared.strip.bottom = bottom }
         changed()
     }
 }
@@ -31,6 +33,11 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            Picker("Edge", selection: $s.bottom) {
+                Text("Top").tag(false)
+                Text("Bottom").tag(true)
+            }
+            .pickerStyle(.segmented)
             row("Strip Size", "\(Int((s.strip * 100).rounded()))%") {
                 Slider(value: $s.strip, in: 0.1...0.3)
             }

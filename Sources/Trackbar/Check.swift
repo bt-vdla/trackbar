@@ -52,6 +52,21 @@ enum Check {
         s = Strip(); _ = s.frame([f(1, 0.4, 0.9)], at: 1)
         expect(s.frame([f(1, 0.5, 0.91)], at: 1.05) != .cancel, "sliding sideways still works")
 
+        // --- strip on the bottom edge ---
+        s = Strip(); s.bottom = true
+        expect(s.frame([f(1, 0.5, 0.05)], at: 1) == nil && !s.holdsClicks(1), "bottom: a thumb landing can still click")
+        expect(s.frame([f(1, 0.5, 0.05)], at: 1.1) == nil, "bottom: a quick rest doesn't open it")
+        expect(s.frame([f(1, 0.6, 0.05)], at: 1.15) != nil && s.holdsMoves(1.15) && s.holdsClicks(1.15), "bottom: sliding does, and holds the cursor")
+        expect(s.frame([], at: 1.2) == .up && s.holdsMoves(1.25), "bottom: no cursor jump as you lift")
+        s = Strip(); s.bottom = true; _ = s.frame([f(1, 0.5, 0.05)], at: 1); _ = s.frame([f(1, 0.5, 0.05)], at: 1.5)
+        expect(s.frame([f(1, 0.5, 0.05), f(2, 0.5, 0.6, vx: 1)], at: 1.6) == .cancel && !s.holdsMoves(1.6), "bottom: resting your thumb while pointing works")
+        s = Strip(); s.bottom = true; _ = s.frame([f(2, 0.5, 0.6)], at: 1)
+        expect(s.frame([f(2, 0.5, 0.6), f(1, 0.5, 0.05)], at: 2) == nil && !s.holdsClicks(2), "bottom: thumb clicks while pointing go through")
+        s = Strip(); s.bottom = true
+        expect(s.frame([f(1, 0.5, 0.95)], at: 1) == nil && s.frame([f(1, 0.7, 0.95)], at: 1.5) == nil, "bottom: the top edge is just trackpad")
+        s = Strip(); s.bottom = true; s.open = true
+        expect({ if case .down = s.frame([f(1, 0.5, 0.05)], at: 1) { true } else { false } }() && s.holdsClicks(1), "bottom: tapping while it's open counts right away")
+
         // --- what the finger means --- button, slider, button
         let z = [Hand.Zone(range: 0.0...0.2, drags: false), Hand.Zone(range: 0.22...0.7, drags: true), Hand.Zone(range: 0.72...1, drags: false)]
         var h = Hand()

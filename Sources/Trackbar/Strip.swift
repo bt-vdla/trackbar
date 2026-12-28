@@ -31,6 +31,8 @@ struct Strip {
     var edge: Float = 0.82    // above this = strip
     var grabbed = false       // holding a slider, so drifting out of the strip is fine
     var open = false          // the bar's on screen
+    var bottom = false        // strip's along the bottom edge instead. thumbs live there, so it's pickier
+    private var landedOpen = false
     private(set) var owned: Set<Int32> = []
     private var seen: Set<Int32> = []
     private var lead: Int32?
@@ -42,14 +44,15 @@ struct Strip {
 
     // one frame of fingers in, what it means for the bar out
     mutating func frame(_ fingers: [Finger], at t: Double, typing: Bool = false) -> Event? {
-        let down = fingers.filter(\.down)
+        var down = fingers.filter(\.down)
+        if bottom { for i in down.indices { down[i].pad.pos.y = 1 - down[i].pad.pos.y } }   // same rules, upside down
         let ids = Set(down.map(\.id))
         // bar's already up and your eyes are on the screen, so don't be picky about where you land
         let top = open ? edge - 0.16 : edge
         for f in down where !seen.contains(f.id) && lead == nil {
             // thumbs brush the top edge while typing, and palms sit on the very sides
-            if f.pad.pos.y > top, !typing, (0.01...0.99).contains(f.pad.pos.x) {
-                if owned.isEmpty { landed = (t, f.pad.pos.x, f.pad.pos.y); slid = false }
+            if f.pad.pos.y > top, !typing, !bottom || down.count == 1, (0.01...0.99).contains(f.pad.pos.x) {
+                if owned.isEmpty { landed = (t, f.pad.pos.x, f.pad.pos.y); slid = false; landedOpen = open }
                 owned.insert(f.id)
             }
         }
@@ -65,14 +68,15 @@ struct Strip {
             let scrolling = owned.count > 1 || (fresh && !slid && joined && working.count > 1)   // two fingers together
             let leaving = fresh && !slid && dy > 0.05 && dy > dx                                 // straight up or down, so mousing
             let gaveUp = !slid && dy > 0.25 && dy > dx * 2                                       // rested, then went off to mouse
-            if scrolling || leaving || gaveUp { owned = [] }
+            let thumb = bottom && !slid && down.count > 1   // just resting there while another finger points
+            if scrolling || leaving || gaveUp || thumb { owned = [] }
         }
         seen = ids
 
         let rest = down.filter { !owned.contains($0.id) }
         others = rest.count
         if rest.contains(where: { hypot($0.pad.vel.x, $0.pad.vel.y) > 0.03 }) { otherMovedAt = t }
-        ours = !owned.isEmpty && (grabbed || slid || t - landed.at >= 0.25)
+        if !owned.isEmpty || t - lastOwnedAt >= 0.12 { ours = !owned.isEmpty && (grabbed || slid || (bottom ? landedOpen : t - landed.at >= 0.25)) }
         if !owned.isEmpty { lastOwnedAt = t }
         lastFrameAt = t
 
@@ -81,7 +85,8 @@ struct Strip {
             lead = nil
             return ids.contains(l) ? .cancel : .up
         }
-        if let f = down.first(where: { owned.contains($0.id) }) {
+        // down there, slide or rest a moment first, or every thumb would open it
+        if let f = down.first(where: { owned.contains($0.id) }), !bottom || ours || t - landed.at >= 0.3 {
             lead = f.id
             return .down(Strip.across(f))
         }
@@ -96,6 +101,6 @@ struct Strip {
         if !owned.isEmpty { return t - lastFrameAt < 0.25 }
         return others == 0 && t - lastOwnedAt < 0.12   // leftovers right after lifting
     }
-    func holdsMoves(_ t: Double) -> Bool { active(t) && (ours || t - otherMovedAt > 0.05) }
-    func holdsClicks(_ t: Double) -> Bool { active(t) && (ours || others == 0) }
+    func holdsMoves(_ t: Double) -> Bool { active(t) && (ours || (!bottom && t - otherMovedAt > 0.05)) }
+    func holdsClicks(_ t: Double) -> Bool { active(t) && (ours || (!bottom && others == 0)) }
 }

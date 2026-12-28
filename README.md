@@ -34,6 +34,8 @@ Turn on Trackbar in Accessibility when it asks. That's how it holds the cursor s
 
 Songs and tabs change when you let go. Two fingers still scroll, like always.
 
+Rather use the bottom edge? Switch it in the menu bar. Thumbs rest there, so the bar waits for a slide or a short rest before it opens.
+
 ## what's on it
 
 | in | you get |
@@ -44,7 +46,7 @@ Songs and tabs change when you let go. Two fingers still scroll, like always.
 | Final Cut, CapCut | jog wheel, play, undo |
 | everywhere else | brightness, volume, mute, play, Mission Control |
 
-Strip size, haptic strength and a switch for each app are in the menu bar. **F1** is film mode: ticks you can hear and a mini trackpad on screen (fn+F1 if yours does brightness).
+Top or bottom edge, strip size, haptic strength and a switch for each app are in the menu bar. **F1** is film mode: ticks you can hear and a mini trackpad on screen (fn+F1 if yours does brightness).
 
 ## add your own app
 
