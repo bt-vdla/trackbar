@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")"
 swift build -c release
 app=.build/Trackbar.app
-new=$(shasum .build/release/Trackbar Icon/Trackbar.icon/icon.json Icon/Trackbar.icon/Assets/* run.sh | shasum)
+new=$(shasum .build/release/Trackbar Icon/Trackbar.icon/icon.json Icon/Trackbar.icon/Assets/* Trackbar.entitlements run.sh | shasum)
 pkill -x Trackbar || true
 
 if [ "$new" != "$(cat .build/built 2>/dev/null)" ] || [ ! -d "$app" ]; then
@@ -30,7 +30,8 @@ if [ "$new" != "$(cat .build/built 2>/dev/null)" ] || [ ! -d "$app" ]; then
 <key>NSAppleEventsUsageDescription</key><string>So the bar can show your song and tabs, and switch them.</string>
 </dict></plist>
 PLIST
-  codesign --force --sign - "$app" 2>/dev/null
+  # hardened, so nothing else can load itself into trackbar and borrow its Accessibility
+  codesign --force --options runtime --entitlements Trackbar.entitlements --sign - "$app" 2>/dev/null
   # a new build makes the old Accessibility switch stop counting, even though it still looks on. clear it so you get a fresh one
   tccutil reset Accessibility com.nithinaru.trackbar > /dev/null 2>&1 || true
   echo "$new" > .build/built

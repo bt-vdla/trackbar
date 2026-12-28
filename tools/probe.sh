@@ -22,7 +22,7 @@ if [ ! -x "$bin" ] || [ tools/touches.swift -nt "$bin" ]; then
 <key>LSUIElement</key><true/>
 </dict></plist>
 PLIST
-  codesign --force --sign - "$app" 2>/dev/null
+  codesign --force --options runtime --sign - "$app" 2>/dev/null
 fi
 
 : > "$log"
