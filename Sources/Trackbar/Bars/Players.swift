@@ -81,7 +81,11 @@ struct Player {
         return p.song()
     }
     private var allowed: Bool {
-        guard var d = NSAppleEventDescriptor(bundleIdentifier: app).aeDesc?.pointee else { return false }
-        return AEDeterminePermissionToAutomateTarget(&d, typeWildCard, typeWildCard, false) == noErr
+        let target = NSAppleEventDescriptor(bundleIdentifier: app)
+        // d only borrows target's memory, so keep target around until we're done
+        return withExtendedLifetime(target) {
+            guard var d = target.aeDesc?.pointee else { return false }
+            return AEDeterminePermissionToAutomateTarget(&d, typeWildCard, typeWildCard, false) == noErr
+        }
     }
 }
