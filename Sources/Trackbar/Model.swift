@@ -8,6 +8,7 @@ import Observation
     var visible = false
     var x = 0.5
     var hover: Int?
+    var touching = false                // finger's down. hover sticks around a bit longer so you can tap it
     var grabbed: Int?
     var readings: [String: Reading] = [:]
     var pulses: [String: Int] = [:]     // bumps when pressed, drives the bounce
@@ -17,7 +18,7 @@ import Observation
     @ObservationIgnored private var hand = Hand()
     @ObservationIgnored private var hiding: DispatchWorkItem?
     @ObservationIgnored private var polling: Timer?
-    @ObservationIgnored private var linger = 0.4
+    @ObservationIgnored private var linger = 0.8
     @ObservationIgnored private var spun = 0.0
     @ObservationIgnored private var lastNotch = 0
     @ObservationIgnored private var atEnd = false
@@ -37,7 +38,8 @@ import Observation
         switch e {
         case .down(let nx):
             x = nx
-            linger = 0.4
+            linger = 0.8   // long enough to lift and tap
+            touching = true
             hiding?.cancel()
             run(hand.down(nx, t, shown: visible, zones))
         case .move(let nx):
@@ -63,12 +65,12 @@ import Observation
                 if c.onIcon != nil { readings[c.id, default: Reading()].on.toggle() }   // flip now, the refresh corrects it
                 if !posed { Do.q.async(execute: c.run) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.refresh() }
-                linger = 0.9   // you might want to press again
+                linger = 1.1   // you might want to press again
             case .grab(let i): grab(i)
             case .drag(let i, let dx): drag(i, dx)
             case .drop: drop(cancel: false)
             case .lift:
-                hover = nil
+                touching = false
                 hide(after: linger)
             }
         }
@@ -91,6 +93,7 @@ import Observation
             self.hiding = nil
             self.polling?.invalidate()
             self.visible = false
+            self.hover = nil
             self.onShow(false)
         }
         hiding = w
@@ -213,5 +216,6 @@ import Observation
         posed = true
         bar = b; zones = b.zones; readings = r
         self.x = x; self.hover = hover; self.grabbed = grabbed
+        touching = hover != nil
     }
 }

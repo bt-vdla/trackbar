@@ -7,7 +7,8 @@ enum Shot {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let dark = CommandLine.arguments.contains("dark"), m = Model()
-        app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        // flip = light bar over a dark page, or the other way round
+        app.appearance = NSAppearance(named: dark != CommandLine.arguments.contains("flip") ? .darkAqua : .aqua)
         m.visible = true
         let zoomed = Reading(value: 0.62)
         switch name {
@@ -22,6 +23,17 @@ enum Shot {
             LinearGradient(colors: dark ? [Color(red: 0.08, green: 0.1, blue: 0.25), Color(red: 0.4, green: 0.16, blue: 0.4), Color(red: 0.75, green: 0.35, blue: 0.3)]
                                         : [Color(red: 0.55, green: 0.76, blue: 0.95), Color(red: 0.93, green: 0.8, blue: 0.85), Color(red: 0.98, green: 0.7, blue: 0.5)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
+            // stuff to look through, or you can't tell what the glass is doing
+            if CommandLine.arguments.contains("busy") {
+                VStack(alignment: .leading, spacing: 7) {
+                    ForEach(0..<18, id: \.self) { _ in Text(String(repeating: "the quick brown fox jumps over the lazy dog ", count: 4)).font(.system(size: 14)).lineLimit(1) }
+                }
+                .foregroundStyle(dark ? .white : .black).background(dark ? .black : .white)
+            } else {
+                Circle().fill(.white.opacity(dark ? 0.15 : 0.5)).frame(width: 190).offset(x: -210, y: 95)
+                Circle().fill(.orange.opacity(0.65)).frame(width: 150).offset(x: 40, y: 150)
+                Circle().fill(.blue.opacity(0.45)).frame(width: 210).offset(x: 250, y: 80)
+            }
             switch name {
             case "setup": SetupView(need: .access).background(.background, in: .rect(cornerRadius: 20))
             case "error": SetupView(need: .trackpad).background(.background, in: .rect(cornerRadius: 20))
@@ -32,8 +44,7 @@ enum Shot {
         }
         .frame(width: size.width, height: size.height)
 
-        let w = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
-        w.contentView = NSHostingView(rootView: view)
+        let w = Panel(view, size: size)   // same kind of window as the real thing
         w.level = .floating
         w.center()
         w.orderFrontRegardless()

@@ -2,6 +2,8 @@ import SwiftUI
 
 // plain .primary shapes get washed out on glass. with an opacity on it they don't, even at 1
 let ink = Color.primary.opacity(1)
+// clear glass so it bends what's behind it, with a light wash so the icons still read over text
+let lens = Glass.clear.tint(Color(nsColor: .windowBackgroundColor).opacity(0.5))
 
 // one piece of glass, one color. the only things that move are the highlight, the dot and what you're holding
 struct BarView: View {
@@ -28,7 +30,7 @@ struct BarView: View {
         }
         .frame(width: AppBar.size.width, height: AppBar.size.height, alignment: .topLeading)
         .animation(.smooth(duration: 0.3), value: m.bar.id)
-        .glassEffect(.regular, in: .capsule)
+        .glassEffect(lens, in: .capsule)
     }
 }
 
@@ -41,7 +43,7 @@ private struct Controls: View {
         ZStack(alignment: .topLeading) {
             ForEach(Array(bar.controls.enumerated()), id: \.element.id) { i, c in
                 let r = zones[i].range, w = AppBar.size.width
-                ControlView(m: m, c: c, held: m.grabbed == i && m.bar.id == bar.id)
+                ControlView(m: m, c: c, held: m.grabbed == i && m.bar.id == bar.id, on: m.hover == i && m.bar.id == bar.id)
                     .frame(width: (r.upperBound - r.lowerBound) * w, height: AppBar.size.height)
                     .offset(x: r.lowerBound * w)
             }
@@ -76,8 +78,8 @@ private struct FingerDot: View {
             .fill(ink)
             .frame(width: 7, height: 7)
             .position(x: min(max(m.x * w, 26), w - 26), y: AppBar.size.height - 7)
-            .opacity(m.hover == nil && m.grabbed == nil ? 0 : 1)
-            .animation(.easeOut(duration: 0.12), value: m.hover == nil)
+            .opacity(m.touching ? 1 : 0)
+            .animation(.easeOut(duration: 0.12), value: m.touching)
     }
 }
 
@@ -85,6 +87,7 @@ private struct ControlView: View {
     let m: Model
     let c: Control
     let held: Bool
+    let on: Bool     // your finger's here
 
     private var r: Reading { m.readings[c.id] ?? Reading() }
 
@@ -112,6 +115,8 @@ private struct ControlView: View {
 
     private var button: some View {
         icon
+            .scaleEffect(on ? 1.22 : 1)   // so you can tell which one you've got
+            .animation(.spring(duration: 0.22, bounce: 0.35), value: on)
             .symbolEffect(.bounce.down, options: .speed(1.6), value: m.pulses[c.id] ?? 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -131,7 +136,7 @@ private struct ControlView: View {
                 Text(r.title).fontWeight(.semibold).lineLimit(1)
                 Spacer(minLength: 0)
                 if r.seconds > 0 {
-                    Text("\(clock(r.value * r.seconds)) / \(clock(r.seconds))").monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                    Text("\(clock(r.value * r.seconds)) / \(clock(r.seconds))").monospacedDigit().foregroundStyle(ink.opacity(0.7)).fixedSize()
                 }
             }
             .font(.system(size: 12))

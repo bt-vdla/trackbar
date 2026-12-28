@@ -22,7 +22,7 @@ enum Check {
         s = Strip(); _ = s.frame([f(1, 0.5, 0.9)], at: 1)
         expect(s.frame([f(1, 0.5, 0.6)], at: 1.1) == .cancel && !s.holdsMoves(1.3), "dragging down out of the strip gives the cursor back")
         s = Strip(); _ = s.frame([f(1, 0.5, 0.9)], at: 1); s.grabbed = true
-        expect(s.frame([f(1, 0.5, 0.6)], at: 1.1) == .move(0.5 * 1), "unless you're holding a slider")
+        expect(s.frame([f(1, 0.5, 0.6)], at: 1.1) == .move(0.5), "unless you're holding a slider")
         s = Strip(); _ = s.frame([f(3, 0.5, 0.6)], at: 1)
         expect(s.frame([f(3, 0.5, 0.95)], at: 1.1) == nil && !s.holdsMoves(1.1), "sliding up from below never triggers")
         s = Strip()
@@ -47,6 +47,9 @@ enum Check {
         expect(h.up(0.1, cancelled: false, z) == [.press(0, tapped: true), .lift], "a tap on a visible button presses it")
         h = Hand(); _ = h.down(0.1, 0, shown: true, z)
         expect(h.press(z) == [.press(0, tapped: false)] && h.up(0.1, cancelled: false, z) == [.lift], "a hard press fires once, not twice")
+        // slide to it, lift, tap roughly there
+        h = Hand(); _ = h.down(0.8, 0, shown: false, z); _ = h.move(0.75, 0.1, z); _ = h.up(0.3, cancelled: false, z)
+        expect(h.down(0.68, 0.6, shown: true, z) == [.show, .hover(2)] && h.move(0.675, 0.65, z).isEmpty && h.up(0.7, cancelled: false, z) == [.press(2, tapped: true), .lift], "a sloppy second tap still hits the one you were on")
         h = Hand()
         expect(h.down(0.4, 0, shown: true, z) == [.show, .hover(1), .grab(1)], "landing on a visible slider grabs it")
 

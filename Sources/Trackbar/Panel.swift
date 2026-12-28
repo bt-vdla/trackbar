@@ -20,6 +20,11 @@ final class Panel: NSPanel {
     }
     override var canBecomeKey: Bool { false }
 
+    // macOS draws flat frosted glass in windows without focus. say we look active so it bends light properly.
+    // it's only the look, the keyboard stays with your app
+    @objc(_hasActiveAppearance) func looksActive() -> Bool { true }
+    @objc(_hasKeyAppearance) func looksKey() -> Bool { true }
+
     func present(_ on: Bool) {
         going?.cancel()
         if on {

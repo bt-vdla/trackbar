@@ -67,7 +67,7 @@ struct Strip {
     }
 
     // fingers can't really reach the last few %, so stretch it a bit
-    static func across(_ f: Finger) -> Double { min(max((Double(f.pad.pos.x) - 0.03) / 0.94, 0), 1) }
+    static func across(_ f: Finger) -> Double { min(max((Double(f.pad.pos.x) - 0.05) / 0.9, 0), 1) }
 
     // if frames ever stop (sleep etc) let go, or the cursor would be stuck
     private func active(_ t: Double) -> Bool {

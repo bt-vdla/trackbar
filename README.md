@@ -22,7 +22,7 @@ Turn on Trackbar in Accessibility when it asks. That's what lets it keep the cur
 
 - **rest** on the top edge: the bar fades in
 - **slide**: move between controls, tick on every edge
-- **tap or press** a button: does the thing
+- **tap or press** a button: does the thing. you can slide to it, lift, then tap roughly the same spot
 - **pause on a slider**, or land on it when the bar's already up: you've got it. slide to change it
 - **tabs and songs** change when you let go
 - strip size, haptic strength and per-app switches are in the menu bar

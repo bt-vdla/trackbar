@@ -33,7 +33,7 @@ struct Control: Identifiable {
     static func button(_ name: String, _ icon: String, onIcon: String? = nil, isOn: (() -> Bool)? = nil, _ run: @escaping () -> Void) -> Control {
         Control(name: name, icon: icon, onIcon: onIcon, kind: .button, width: 1, read: isOn.map { f in { Reading(on: f()) } }, run: run)
     }
-    static func slider(_ name: String, _ icon: String, notches: Int = 16, width: Double = 3, get: @escaping () -> Double, set: @escaping (Double) -> Void) -> Control {
+    static func slider(_ name: String, _ icon: String, notches: Int = 16, width: Double = 2, get: @escaping () -> Double, set: @escaping (Double) -> Void) -> Control {
         Control(name: name, icon: icon, kind: .slider(notches: notches), width: width, read: { Reading(value: get()) }, write: set)
     }
     static func song(_ name: String, get: @escaping () -> Reading, set: @escaping (Double) -> Void) -> Control {

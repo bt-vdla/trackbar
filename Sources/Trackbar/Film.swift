@@ -22,7 +22,7 @@ struct PadView: View {
     let m: Model
     var body: some View {
         let w = 224.0, h = w * 7680 / 12480, strip = h * Settings.shared.strip
-        let touching = m.hover != nil || m.grabbed != nil
+        let touching = m.touching
         ZStack(alignment: .topLeading) {
             Rectangle().fill(.primary.opacity(touching ? 0.16 : 0.08)).frame(height: strip)
             Circle().fill(ink).frame(width: 13, height: 13)
@@ -31,7 +31,7 @@ struct PadView: View {
         }
         .frame(width: w, height: h, alignment: .topLeading)
         .clipShape(.rect(cornerRadius: 16))
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+        .glassEffect(lens, in: .rect(cornerRadius: 16))
         .animation(.easeOut(duration: 0.15), value: touching)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
