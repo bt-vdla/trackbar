@@ -14,28 +14,19 @@ Think of it like the Dynamic Island, but for your fingers. It's a little compani
 
 ## get it
 
-1. Download [Trackbar.dmg](https://github.com/nithinaru/trackbar/releases/latest/download/Trackbar.dmg) and drag Trackbar into Applications.
-2. Open it. macOS will block it the first time, because it isn't signed with a paid Apple developer account. Go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**.
-3. Trackbar walks you through the rest.
-
-You need macOS 26 or later and a MacBook, or a Magic Trackpad.
-
-It asks for Accessibility, which is how it holds the cursor still while you're on the strip, and for each app it shows things from. **Allow All** goes through them in one go. It's in the welcome, and under Permissions in settings.
-
-<details>
-<summary>rather build it yourself?</summary>
-
-You need Xcode.
+There's no download yet, so you build it. You need Xcode, macOS 26 or later, and a MacBook or a Magic Trackpad.
 
 ```sh
-git clone https://github.com/nithinaru/trackbar
+git clone https://github.com/bt-vdla/trackbar
 cd trackbar
-./run.sh
+swift build -c release
+tools/bundle.sh .build/release/Trackbar /Applications/Trackbar.app
+open /Applications/Trackbar.app
 ```
 
-Building it again resets the Accessibility switch. Turn it back on and you're good.
+Trackbar walks you through the rest. It asks for Accessibility, which is how it holds the cursor still while you're on the strip, and for each app it shows things from. **Allow All** goes through them in one go. It's in the welcome, and under Permissions in settings.
 
-</details>
+To update, quit Trackbar, run `git pull` in that folder, then the last three lines again.
 
 ## use it
 
@@ -163,6 +154,7 @@ Then add `.reminders` to `AppBar.all`. Icons are Apple's Touch Bar icons or SF S
 ## poke at it
 
 ```sh
+./run.sh                                         # builds it and runs it without installing
 .build/release/Trackbar --check                  # fake fingers through the real logic
 .build/release/Trackbar --demo                   # fake finger on the real bar, prints the frame rate
 .build/release/Trackbar --demo hammer            # switches apps as fast as it can, to shake out crashes
