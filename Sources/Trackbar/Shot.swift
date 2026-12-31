@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Trackbar --shot out.png [finder|spotify|chrome|figma|video|hello|allow|try|menu|setup|move|error|settings|film] [dark]
+// Trackbar --shot out.png [dia|finder|music|control strip|volume|any other bar's name|hello|apps|look|allow|try|yours|setup|move|error|settings [at Dia]|film] [dark]
 // poses the real views in a real window, since glass only renders on screen
 enum Shot {
     @MainActor static func run(_ path: String, _ name: String) -> Never {
@@ -11,15 +11,24 @@ enum Shot {
         app.appearance = NSAppearance(named: dark != CommandLine.arguments.contains("flip") ? .darkAqua : .aqua)
         m.visible = true
         flat = CommandLine.arguments.contains("flat")
-        let zoomed = Reading(value: 0.62)
-        switch name {
-        case "spotify": m.pose(.spotify, ["Song": song(0.38), "Play or Pause": Reading(on: true)], x: 0.4, hover: 0, grabbed: 0)
-        case "chrome": m.pose(.chrome, ["Tabs": Reading(items: ["Inbox", "trackbar", "Liquid Glass | Apple Developer", "X", "Figma", "Docs", "YouTube"], index: 2)], x: 0.5, hover: 2, grabbed: 2)
-        case "figma": m.pose(.figma, [:], x: 0.52, hover: 2, grabbed: 2)
-        case "video": m.pose(.video, [:], x: 0.6, hover: 1, grabbed: 1)
-        default: m.pose(.everywhere, ["Brightness": Reading(value: 0.8), "Volume": zoomed, "Play or Pause": CommandLine.arguments.contains("song") ? song(0.38) : Reading()], x: 0.5, hover: 1, grabbed: 1)
-        }
-        let hi = Welcome(m), page = ["hello": Welcome.Step.hello, "allow": .access, "try": .play, "menu": .menu][name]
+        let glass = CommandLine.arguments.contains("glass")
+        let of = CommandLine.arguments.firstIndex(of: "at").map { CommandLine.arguments[$0 + 1] } ?? name
+        var bar = name == "more" ? .more : AppBar.all.first { $0.name.lowercased() == of.lowercased() } ?? .everywhere
+        if ["settings", "try", "yours"].contains(name) { Settings.shared.ready = true }
+        func at(_ c: String) -> Int? { bar.controls.firstIndex { $0.name == c } }
+        var r = Shot.sample
+        if name == "everywhere" { r["Play or Pause"] = CommandLine.arguments.contains("song") ? song(0.38) : Reading() }
+        let sites = r["Tabs"]!.sites.map { "https://\($0)/" }, has = CommandLine.arguments.contains
+        if has("icons") { r["Tabs"]?.icons = SiteIcon.find(sites, in: "Dia/User Data") }
+        if has("many"), let t = r["Tabs"] { r["Tabs"] = Reading(items: t.items + t.items, sites: t.sites + t.sites, icons: t.icons + t.icons, index: 2) }   // for people with a lot of tabs
+        if has("presenting") { for c in bar.controls where c.onName != nil { r[c.name] = Reading(on: true) } }
+        if has("gear") { bar = bar.geared(true) }
+        if has("calling") || has("muted") { bar = bar.calling(true); r[AppBar.mic.id] = Reading(on: has("muted")) }
+        // on = which key the finger's on. volume = the strip's slider, open
+        let on = CommandLine.arguments.firstIndex(of: "on").flatMap { i in CommandLine.arguments.count > i + 1 ? at(CommandLine.arguments[i + 1]) : nil }
+        let slid = CommandLine.arguments.contains("slid") ? at("Volume") : nil
+        m.pose(bar, r, x: 0.5, hover: slid ?? on, grabbed: slid ?? on.flatMap { bar.controls[$0].drags ? $0 : nil })
+        let hi = Welcome(m), page = ["hello": Welcome.Step.hello, "apps": .apps, "look": .look, "allow": .access, "try": .play, "yours": .yours][name]
         if let page { hi.go(page) }
         // a fake finger goes through the real checklist. done = it lifts too
         if page == .play {
@@ -29,8 +38,7 @@ enum Shot {
             }
             if CommandLine.arguments.contains("done") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { m.handle(.up, now()) } }
         }
-        if page != nil, !CommandLine.arguments.contains("hidden") { hi.icon = .zero }
-        let size = page == nil ? CGSize(width: 900, height: name == "settings" ? 640 : 420) : WelcomeView.size
+        let size = page == nil ? CGSize(width: 1120, height: 300) : WelcomeView.size
         let view = ZStack {
             LinearGradient(colors: dark ? [Color(red: 0.08, green: 0.1, blue: 0.25), Color(red: 0.4, green: 0.16, blue: 0.4), Color(red: 0.75, green: 0.35, blue: 0.3)]
                                         : [Color(red: 0.55, green: 0.76, blue: 0.95), Color(red: 0.93, green: 0.8, blue: 0.85), Color(red: 0.98, green: 0.7, blue: 0.5)],
@@ -41,7 +49,7 @@ enum Shot {
                     ForEach(0..<18, id: \.self) { _ in Text(String(repeating: "the quick brown fox jumps over the lazy dog ", count: 4)).font(.system(size: 14)).lineLimit(1) }
                 }
                 .foregroundStyle(dark ? .white : .black).background(dark ? .black : .white)
-            } else {
+            } else if !CommandLine.arguments.contains("plain") {
                 Circle().fill(.white.opacity(dark ? 0.15 : 0.5)).frame(width: 190).offset(x: -210, y: 95)
                 Circle().fill(.orange.opacity(0.65)).frame(width: 150).offset(x: 40, y: 150)
                 Circle().fill(.blue.opacity(0.45)).frame(width: 210).offset(x: 250, y: 80)
@@ -51,9 +59,8 @@ enum Shot {
             case "setup": SetupView(need: .access).background(.background, in: .rect(cornerRadius: 20))
             case "move": SetupView(need: .move).background(.background, in: .rect(cornerRadius: 20))
             case "error": SetupView(need: .trackpad).background(.background, in: .rect(cornerRadius: 20))
-            case "settings": SettingsView(film: Film(m)).glassEffect(.regular, in: .rect(cornerRadius: 16)).scaleEffect(0.95)
-            case "film": VStack { PadView(m: m); BarView(m: m).padding(.bottom, 30) }
-            default: BarView(m: m).padding(.bottom, 60)
+            case "film": VStack { PadView(m: m); BarView(m: m, look: glass).padding(.bottom, 30) }
+            default: BarView(m: m, look: glass).padding(.bottom, 60)
             }
         }
         .frame(width: size.width, height: size.height)
@@ -66,14 +73,41 @@ enum Shot {
             exit((try? png.write(to: URL(fileURLWithPath: path))) == nil ? 1 : 0)
         }
 
+        if name == "settings" {
+            let w = SettingsWindow(film: Film(m), live: m, help: {}).make(at: AppBar.all.first { $0.name == of }?.id ?? SettingsWindow.general)
+            w.orderFrontRegardless()
+            // drag x y x y, to see a key move. only our own window hears about it
+            let a = CommandLine.arguments
+            if let i = a.firstIndex(of: "drag"), a.count > i + 4 {
+                let p = a[(i + 1)...(i + 4)].compactMap(Double.init), n = 14, held = a.contains("hold")
+                for s in 0...n + 1 where !(held && s == n + 1) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8 + Double(s) * 0.03) {
+                        let k = min(Double(s) / Double(n), 1), at = CGPoint(x: p[0] + (p[2] - p[0]) * k, y: w.frame.height - p[1] - (p[3] - p[1]) * k)
+                        NSEvent.mouseEvent(with: s == 0 ? .leftMouseDown : s > n ? .leftMouseUp : .leftMouseDragged, location: at, modifierFlags: [], timestamp: now(), windowNumber: w.windowNumber,
+                                           context: nil, eventNumber: 0, clickCount: 1, pressure: 1).map(w.sendEvent)
+                    }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { exit(save(NSApp.windows.first { $0.isVisible && $0.className.contains("Popover") } ?? w, path) ? 0 : 1) }
+            app.run()
+        }
         let w = Panel(view, size: size)   // same kind of window as the real thing
         w.level = .floating
         w.center()
         w.orderFrontRegardless()
-        DispatchQueue.main.asyncAfter(deadline: .now() + (page == .hello ? 4.4 : page == .play ? 1.6 : 0.8)) { exit(save(w, path) ? 0 : 1) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (page == .hello ? 4.4 : page == .play ? 1.6 : 0.8) + (CommandLine.arguments.firstIndex(of: "after").flatMap { Double(CommandLine.arguments[$0 + 1]) } ?? 0)) { exit(save(w, path) ? 0 : 1) }
         app.run()
         exit(1)
     }
+
+    // something to draw before we've heard from the real thing
+    static let sample = ["Brightness": Reading(value: 0.8), "Volume": Reading(value: 0.62), "Play or Pause": Reading(on: true), "Song": song(0.38), "List": Reading(on: true),
+                         "Heading 1": Reading(on: true), "Bold": Reading(on: true),
+                         "Slides": Reading(items: (1...14).map { $0 == 3 ? "Where the time goes" : "Slide \($0)" }, sites: (1...14).map { "#\($0)" }, index: 2),
+                         "Sheets": Reading(items: ["Budget", "Forecast", "2026", "Raw Data", "Notes"], sites: ["Budget", "Forecast", "2026", "Raw Data", "Notes"], index: 1),
+                         "Tabs": Reading(items: ["Inbox", "trackbar", "Human Interface Guidelines | Apple Developer", "Weekend plans", "Figma", "Docs", "YouTube", "Home", "Claude", "Recipes", "Jobs", "Deployments"],
+                                         sites: ["mail.google.com", "github.com", "developer.apple.com", "www.notion.so", "www.figma.com", "docs.google.com", "www.youtube.com", "x.com", "claude.ai", "food.example.com",
+                                                 "www.linkedin.com", "vercel.com"], index: 2)]
 
     // made up song with a made up cover, so nobody's real album ends up in the pictures
     static func song(_ at: Double, playing: Bool = true) -> Reading {

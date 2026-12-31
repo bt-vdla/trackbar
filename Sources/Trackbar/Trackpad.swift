@@ -34,11 +34,12 @@ final class Trackpad {
             Trackpad.shared.frame(data, Int(n))
             return 0
         }
+        guard start() else { return false }
         // it goes quiet after sleep, so kick it
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.stop(); _ = self?.start() }
         }
-        return start()
+        return true
     }
 
     private func start() -> Bool {

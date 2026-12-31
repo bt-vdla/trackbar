@@ -5,197 +5,267 @@ let ink = Color.primary.opacity(1)
 // clear glass so it bends what's behind it, with a light wash so the icons still read over text
 let lens = Glass.clear.tint(Color(nsColor: .windowBackgroundColor).opacity(0.3))
 
-// --shot flat only. glass can't draw off screen
-var flat = false
-private struct Glassy: ViewModifier {
-    func body(content: Content) -> some View {
-        if flat { content.background(Color(nsColor: .windowBackgroundColor).opacity(0.6), in: .capsule) } else { content.glassEffect(lens, in: .capsule) }
-    }
+// apple's touch bar, down to the greys. all of it's measured off the real one
+extension Color {
+    init(_ hex: UInt32) { self.init(red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255) }
+    static let keycap = Color(0x444444), seam = Color(0x373737), lit = Color(0x9E9E9E)
+    static let held = Color(0x565656)   // the wide ones. lit would swallow the white line on them
 }
 
-// one piece of glass, one color. the only things that move are the highlight, the dot and what you're holding
+// --shot flat only. glass can't draw off screen
+var flat = false
+
+extension EnvironmentValues { @Entry var glass = false }
+
 struct BarView: View {
     let m: Model
+    var look: Bool?   // nil = whatever you picked
     @Environment(\.accessibilityReduceMotion) private var calm
+    static let edge = 6.0   // black around the keys
+    static let window = CGSize(width: AppBar.size.width + 80, height: 110)   // room for the shadow
+    static func tall(_ glass: Bool) -> Double { glass ? 38 : AppBar.size.height }   // no black around it, so the keys take the room
 
     var body: some View {
-        glass
+        let glass = look ?? Settings.shared.glass
+        Group { if glass { clear } else { black } }
+            .overlay(alignment: .topLeading) { tip(glass) }
+            .environment(\.glass, glass)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .animation(calm ? .easeOut(duration: 0.15) : .spring(duration: 0.42, bounce: m.visible ? 0.26 : 0), value: m.visible)
+            .animation(calm ? .easeOut(duration: 0.15) : .spring(duration: 0.38, bounce: m.visible ? 0.16 : 0), value: m.visible)
+    }
+
+    // what the one you're on is called. for tabs it's the whole title
+    private func tip(_ glass: Bool) -> some View {
+        ZStack {
+            if m.visible, let i = m.hover, let t = AppBar.tip(i, m.bar, frames: m.bar.frames(open: m.opened), m.readings, first: m.firstTab, inset: AppBar.inset(glass)) {
+                Text(t.name).font(.system(size: 13, weight: .medium)).lineLimit(1).foregroundStyle(glass ? ink : .white)
+                    .padding(.horizontal, 11).frame(width: t.width, height: 26)
+                    .modifier(Tip(glass: glass))
+                    .position(x: t.x + (glass ? 0 : BarView.edge), y: -21)
+                    .animation(calm ? nil : .spring(duration: 0.2, bounce: 0.1), value: t.x)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: m.hover == nil)
+        .accessibilityHidden(true)   // the key says it already
+    }
+
+    private func keys(_ h: Double) -> some View {
+        ZStack(alignment: .topLeading) {
+            Keys(m: m, bar: m.bar, frames: m.bar.frames(), from: 0, to: m.bar.mine).id(m.bar.id).transition(.opacity)
+            // stays put while the app side changes
+            if m.bar.mine < m.bar.controls.count {
+                Keys(m: m, bar: m.bar, frames: m.bar.frames(open: m.opened), from: m.bar.mine, to: m.bar.controls.count)
+                    .transition(calm ? .opacity : .opacity.combined(with: .offset(x: -60)))
+            }
+        }
+        .frame(width: AppBar.size.width, height: h, alignment: .topLeading)
+        .animation(.easeOut(duration: 0.18), value: m.bar.id)
+        .animation(calm ? nil : .spring(duration: 0.26, bounce: 0.12), value: m.opened)
+        .animation(calm ? nil : .spring(duration: 0.26, bounce: 0.12), value: m.bar.controls.contains { $0.id == AppBar.mic.id })   // someone's calling
     }
 
     // opens out of a little pill and folds back into one
-    private var glass: some View {
-        let full = m.visible || calm
-        return ZStack(alignment: .topLeading) {
-            Highlight(m: m, calm: calm)
-            Controls(m: m, bar: m.bar, zones: m.zones)
-            .id(m.bar.id)
-            .transition(calm ? .opacity : AnyTransition(.blurReplace))
-            FingerDot(m: m)
-        }
-        .frame(width: AppBar.size.width, height: AppBar.size.height, alignment: .topLeading)
-        .animation(.smooth(duration: 0.3), value: m.bar.id)
-        .scaleEffect(full ? 1 : 0.6)
-        .opacity(m.visible ? 1 : 0)
-        .frame(width: full ? AppBar.size.width : 130, height: full ? AppBar.size.height : 34)
-        .clipShape(.capsule)
-        .modifier(Glassy())
-        .scaleEffect(m.grabbed != nil && !calm ? 1.025 : 1, anchor: .bottom)   // leans in while you hold something
-        .animation(.spring(duration: 0.3, bounce: 0.3), value: m.grabbed != nil)
-        .opacity(m.visible ? 1 : 0)
+    private var black: some View {
+        let full = m.visible || calm, w = AppBar.size.width, h = BarView.tall(false), e = BarView.edge
+        return keys(h)
+            .opacity(m.visible ? 1 : 0)
+            .frame(width: full ? w + 2 * e : 130, height: full ? h + 2 * e : 34)
+            .background(.black)
+            .clipShape(.rect(cornerRadius: full ? 11 : 17, style: .continuous))
+            .compositingGroup()   // or every key gets its own shadow
+            .shadow(color: .black.opacity(0.35), radius: 14, y: 5)
+            .opacity(m.visible ? 1 : 0)
+            .environment(\.colorScheme, .dark)
+    }
+
+    // every key's its own piece of glass, so there's nothing around them to unfold
+    private var clear: some View {
+        keys(BarView.tall(true))
+            .scaleEffect(m.visible || calm ? 1 : 0.9, anchor: .bottom)
+            .opacity(m.visible ? 1 : 0)
+            .padding(.bottom, 2)
     }
 }
 
-// keeps its own copy of the bar, since the old one's still fading out after the model's moved on
-private struct Controls: View {
+// one side of the bar. keeps its own copy, since the old one's still fading out after the model's moved on
+struct Keys: View {
     let m: Model
     let bar: AppBar
-    let zones: [Hand.Zone]
+    let frames: [(x: Double, width: Double)?]
+    let from: Int, to: Int
+    var hidden: String?   // the one you're dragging around in settings
+    @Environment(\.glass) private var glass
+
     var body: some View {
+        let h = BarView.tall(glass)
         ZStack(alignment: .topLeading) {
-            ForEach(Array(bar.controls.enumerated()), id: \.element.id) { i, c in
-                let r = zones[i].range, w = AppBar.size.width
-                ControlView(m: m, c: c, held: m.grabbed == i && m.bar.id == bar.id, on: m.hover == i && m.bar.id == bar.id)
-                    .frame(width: (r.upperBound - r.lowerBound) * w, height: AppBar.size.height)
-                    .offset(x: r.lowerBound * w)
+            if glass {
+                GlassEffectContainer(spacing: 0) {
+                    ZStack(alignment: .topLeading) {
+                        ForEach(panes, id: \.id) { p in
+                            Color.clear.frame(width: p.width, height: h).modifier(Pane(fill: p.fill)).offset(x: p.x)
+                        }
+                    }
+                    .frame(width: AppBar.size.width, height: h, alignment: .topLeading)
+                }
+            }
+            // by name, or the strip's keys would swap places whenever the app has a different number of them
+            ForEach(Array(zip(from..<to, bar.controls[from..<to])), id: \.1.id) { i, c in
+                let here = m.bar.id == bar.id, on = m.hover == i && here
+                if let f = frames[i] {
+                    KeyView(m: m, c: c, width: f.width, first: !c.joined || m.opened == i, last: i + 1 == to || !bar.controls[i + 1].joined || m.opened == i,
+                            open: m.opened == i && here, held: m.grabbed == i && here, on: on)
+                        .frame(width: f.width, height: h)
+                        .offset(x: f.x)
+                        .opacity(c.id == hidden ? 0 : 1)
+                        .zIndex(on ? 1 : 0)
+                        .transition(.opacity)
+                }
             }
         }
+        .frame(width: AppBar.size.width, height: h, alignment: .topLeading)
+    }
+
+    // joined keys share one
+    private var panes: [(id: String, x: Double, width: Double, fill: UInt32?)] {
+        var out: [(id: String, x: Double, width: Double, fill: UInt32?)] = []
+        for i in from..<to {
+            guard let f = frames[i] else { continue }
+            let c = bar.controls[i]
+            if c.joined, m.opened != i, let l = out.last { out[out.count - 1].width = f.x + f.width - l.x } else { out.append((c.id, f.x, f.width, c.fill)) }
+        }
+        return out
     }
 }
 
-// glides to whatever you're on
-private struct Highlight: View {
-    let m: Model
-    let calm: Bool
-    var body: some View {
-        let i = m.grabbed ?? m.hover
-        let r = i.map { m.zones[$0].range } ?? 0.5...0.5
-        let w = AppBar.size.width, held = m.grabbed != nil
-        Capsule()
-            .fill(.primary.opacity(held ? 0.14 : 0.09))
-            .frame(width: (r.upperBound - r.lowerBound) * w, height: AppBar.size.height - 2 * AppBar.inset)
-            .offset(x: r.lowerBound * w, y: AppBar.inset)
-            .opacity(i == nil ? 0 : 1)
-            .animation(calm ? nil : .spring(duration: 0.28, bounce: 0.2), value: i)
-            .animation(.easeOut(duration: 0.15), value: held)
+private struct Tip: ViewModifier {
+    let glass: Bool
+    func body(content: Content) -> some View {
+        if glass { content.modifier(Pane()) } else { content.background(.black, in: .capsule).shadow(color: .black.opacity(0.3), radius: 6, y: 2) }
     }
 }
 
-// where your finger is. no animation on purpose, it should feel stuck to you
-private struct FingerDot: View {
-    let m: Model
-    var body: some View {
-        let w = AppBar.size.width
-        Circle()
-            .fill(ink)
-            .frame(width: 7, height: 7)
-            .position(x: min(max(m.x * w, 26), w - 26), y: AppBar.size.height - 7)
-            .opacity(m.touching ? 1 : 0)
-            .animation(.easeOut(duration: 0.12), value: m.touching)
+struct Pane: ViewModifier {
+    var fill: UInt32?
+    func body(content: Content) -> some View {
+        if flat { content.background(fill.map { Color($0) } ?? Color(nsColor: .windowBackgroundColor).opacity(0.6), in: .capsule) }
+        else { content.glassEffect(fill.map { .regular.tint(Color($0)) } ?? .regular, in: .capsule) }
     }
 }
 
-private struct ControlView: View {
+struct KeyView: View {
     let m: Model
     let c: Control
+    let width: Double
+    let first: Bool, last: Bool   // which ends of a joined key we are, so only those get round corners
+    let open: Bool                // a strip key that's a slider right now
     let held: Bool
-    let on: Bool     // your finger's here
+    let on: Bool                  // your finger's here
+    @Environment(\.accessibilityReduceMotion) private var calm
+    @Environment(\.glass) private var glass
 
-    private var r: Reading { m.readings[c.id] ?? Reading() }
+    private var r: Reading { c.read == nil ? Reading() : m.readings[c.id] ?? Reading() }   // names repeat between bars
+    private var isKey: Bool { !c.drags || (c.opens != nil && !open) }
+    private var selected: Bool { r.on && c.onIcon == nil && isKey }
+    private var fill: UInt32? { c.fill(r) }
 
     var body: some View {
-        Group {
-            switch c.kind {
-            case .button: button
-            case .slider: slider
-            case .song: song
-            case .jog: jog
-            case .picker: picker
+        ZStack {
+            if glass { shine } else { back }
+            face.foregroundStyle(glass && fill == nil ? ink : .white)
+        }
+        // you're looking at the screen, not your hand, so the one you've got steps forward
+        .scaleEffect(on && isKey && !calm ? 1.14 : 1)
+        .animation(.spring(duration: 0.18, bounce: 0.25), value: on)
+        .phaseAnimator([1, calm ? 1 : 0.88, 1], trigger: m.pulses[c.id] ?? 0) { v, s in v.scaleEffect(s) } animation: { _ in .spring(duration: 0.13, bounce: 0.3) }
+        .accessibilityElement()
+        .accessibilityLabel(c.name(r))
+    }
+
+    // on glass the key you're on just gets brighter
+    private var shine: some View {
+        Capsule().fill((fill == nil ? Color.primary : .white).opacity(on && isKey ? 0.26 : selected ? 0.2 : 0))
+            .background { if r.on, let f = c.onFill { Capsule().fill(Color(f)) } }   // it shares its glass with the ones next to it
+            .padding(3)
+    }
+
+    private var back: some View {
+        let l = first || on ? 5.5 : 0, t = last || on ? 5.5 : 0
+        let color = on && isKey || selected ? fill.map { Color($0) } ?? .lit : on || held ? .held : Color(fill ?? 0x444444)
+        return UnevenRoundedRectangle(topLeadingRadius: l, bottomLeadingRadius: l, bottomTrailingRadius: t, topTrailingRadius: t, style: .continuous)
+            .fill(color)
+            .overlay { if on, isKey, fill != nil || selected || calm { RoundedRectangle(cornerRadius: 5.5, style: .continuous).fill(.white.opacity(0.25)) } }
+            .background(alignment: .leading) { if !first, !on { Rectangle().fill(Color.seam).frame(width: AppBar.seam + 1).offset(x: -AppBar.seam) } }
+    }
+
+    @ViewBuilder private var face: some View {
+        switch c.kind {
+        case .button: button
+        case .slider: if isKey { Glyph(name: c.icon) } else { slider }
+        case .song: song
+        case .jog: jog
+        case .picker: picker
+        }
+    }
+
+    @ViewBuilder private var button: some View {
+        if let word = c.word(r) { Text(word).font(.system(size: 15)).lineLimit(1).padding(.horizontal, 6) }
+        else {
+            HStack(spacing: 7) {
+                if let k = r.cover { Art(cover: k, size: 20) }
+                Glyph(name: r.on ? c.onIcon ?? c.icon : c.icon)
             }
         }
-        .accessibilityElement()
-        .accessibilityLabel(c.name)
-    }
-
-    private var icon: some View {
-        Image(systemName: r.on ? (c.onIcon ?? c.icon) : c.icon)
-            .font(.system(size: 18, weight: .medium))
-            .contentTransition(.symbolEffect(.replace))
-            .animation(.snappy, value: r.on)
-            .frame(width: 26)
-    }
-
-    private var button: some View {
-        ZStack {
-            if let c = r.cover {
-                Art(cover: c, size: 40, playing: true).overlay { RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.35)) }
-                icon.foregroundStyle(.white).scaleEffect(0.8)
-            } else { icon }
-        }
-        .animation(.smooth(duration: 0.3), value: r.cover)
-            .scaleEffect(on ? 1.22 : 1)   // so you can tell which one you've got
-            .animation(.spring(duration: 0.22, bounce: 0.35), value: on)
-            .symbolEffect(.bounce.down, options: .speed(1.6), value: m.pulses[c.id] ?? 0)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var slider: some View {
-        HStack(spacing: 8) {
-            icon
-            Track(value: r.value, held: held)
+        ZStack {
+            HStack {
+                Glyph(name: c.low ?? c.icon).frame(width: 24)
+                Spacer(minLength: 0)
+                if c.low != nil { Glyph(name: c.icon).frame(width: 24) }
+            }
+            .padding(.horizontal, 7)
+            line
         }
-        .padding(.leading, 12).padding(.trailing, 18)
-        .frame(maxHeight: .infinity)
+    }
+
+    private var line: some View {
+        Line(value: r.value, held: held).padding(.leading, c.ends.left).padding(.trailing, c.ends.right)
     }
 
     private var song: some View {
-        HStack(spacing: 12) {
-            Art(cover: r.cover, size: 46, playing: r.on || r.title.isEmpty)
-            VStack(spacing: 5) {
-                HStack(spacing: 6) {
-                    Text(r.title).fontWeight(.semibold).layoutPriority(1)
-                    Text(r.by).foregroundStyle(ink.opacity(0.65))
-                    Spacer(minLength: 0)
-                    if r.seconds > 0 { Dance(on: r.on && m.visible, tint: r.cover?.tint ?? ink) }
-                }
-                .font(.system(size: 13)).lineLimit(1)
-                .id(r.title).transition(.blurReplace)
-                if r.seconds > 0 {
-                    HStack(spacing: 8) {
-                        Text(clock(r.value * r.seconds))
-                        Track(value: r.value, held: held)
-                        Text("-" + clock(r.seconds.rounded(.down) - (r.value * r.seconds).rounded(.down)))
-                    }
-                    .font(.system(size: 11, weight: .medium)).monospacedDigit()
-                    .foregroundStyle(ink.opacity(held ? 1 : 0.65))
-                }
+        ZStack {
+            HStack(spacing: 8) {
+                Art(cover: r.cover, size: 22)
+                Text(r.title).font(.system(size: 13, weight: .medium)).lineLimit(1).id(r.title).transition(.opacity)
+                Spacer(minLength: 0)
+                if r.seconds > 0 { Text(clock(r.value * r.seconds)) }
             }
-            .animation(.smooth(duration: 0.35), value: r.title)
+            .padding(.leading, 6)
+            .frame(width: r.seconds > 0 ? c.ends.left - 18 : width - 12, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if r.seconds > 0 {
+                line
+                Text("-" + clock(r.seconds.rounded(.down) - (r.value * r.seconds).rounded(.down))).padding(.trailing, 9).frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
-        .padding(.leading, 14).padding(.trailing, 16)
-        .frame(maxHeight: .infinity)
+        .font(.system(size: 13)).monospacedDigit()
+        .animation(.easeOut(duration: 0.2), value: r.title)
     }
 
     private var jog: some View {
         HStack(spacing: 10) {
-            icon
+            Glyph(name: c.icon)
             Wheel(m: m, held: held)
         }
-        .padding(.leading, 12).padding(.trailing, 18)
-        .frame(maxHeight: .infinity)
+        .padding(.horizontal, 14)
     }
 
-    private var picker: some View {
-        VStack(spacing: 8) {
-            Text(r.items.indices.contains(r.index) ? r.items[r.index] : r.title)
-                .font(.system(size: 12, weight: .semibold))
-                .lineLimit(1)
-                .frame(maxWidth: .infinity)
-            if !r.items.isEmpty { Pips(count: r.items.count, at: r.index, held: held) }
-        }
-        .padding(.horizontal, 18)
-        .frame(maxHeight: .infinity)
+    @ViewBuilder private var picker: some View {
+        if r.items.isEmpty { Text(r.title).font(.system(size: 13)).lineLimit(1).padding(.horizontal, 12) }
+        else { Tabs(r: r, first: m.firstTab, held: held, width: width).background(glass ? .clear : .black) }
     }
 
     private func clock(_ s: Double) -> String {
@@ -204,67 +274,71 @@ private struct ControlView: View {
     }
 }
 
-// shrinks a little when paused, swaps with a soft blur
-private struct Art: View {
-    let cover: Cover?
+// apple still ships its touch bar icons, so these are the real ones. asking by name gets you the sf symbol
+// that replaced it. one extra "Template" on the end and you get the original, drawn for this exact size
+private struct Glyph: View {
+    let name: String
+    var body: some View {
+        switch name {
+        case "sun": Sun(size: 16)
+        case "sun.small": Sun(size: 11)
+        case _ where name.hasPrefix("NSTouchBar"): if let i = NSImage(named: name + "Template") ?? NSImage(named: name) { Image(nsImage: i).renderingMode(.template) }
+        default: Image(systemName: name).font(.system(size: name.hasPrefix("chevron.compact") ? 22 : 17)).contentTransition(.symbolEffect(.replace))
+        }
+    }
+}
+
+// brightness is the one icon apple doesn't share
+private struct Sun: View {
     let size: Double
-    let playing: Bool
     var body: some View {
         ZStack {
-            if let c = cover {
-                Image(nsImage: c.image).resizable().interpolation(.high).scaledToFill().frame(width: size, height: size)
-                    .id(c.key).transition(.blurReplace)
-            } else {
-                Rectangle().fill(.primary.opacity(0.1))
-                Image(systemName: "music.note").font(.system(size: size * 0.4, weight: .medium)).foregroundStyle(ink.opacity(0.6))
+            Circle().frame(width: size * 0.38)
+            ForEach(0..<8, id: \.self) { i in
+                Capsule().frame(width: size * 0.11, height: size * 0.21).offset(y: -size * 0.395).rotationEffect(.degrees(Double(i) * 45))
             }
         }
         .frame(width: size, height: size)
-        .clipShape(.rect(cornerRadius: size / 4))
-        .scaleEffect(playing ? 1 : 0.88)
-        .animation(.spring(duration: 0.4, bounce: 0.3), value: playing)
-        .animation(.smooth(duration: 0.35), value: cover)
     }
 }
 
-// the little bars next to the song, in the album's color
-private struct Dance: View {
-    let on: Bool
-    let tint: Color
-    @Environment(\.accessibilityReduceMotion) private var calm
+private struct Art: View {
+    let cover: Cover?
+    let size: Double
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !on || calm)) { t in
-            let s = t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1000)
-            HStack(spacing: 2) {
-                ForEach(0..<5, id: \.self) { i in
-                    let k = Double(i), wave = abs(sin(s * (3.1 + k * 0.7) + k * 1.9)) * (0.6 + 0.4 * sin(s * 1.7 + k))
-                    Capsule().fill(tint).frame(width: 2.5, height: on ? 3 + 11 * max(wave, 0) : 3)
-                }
+        ZStack {
+            if let c = cover {
+                Image(nsImage: c.image).resizable().interpolation(.high).scaledToFill().frame(width: size, height: size).id(c.key).transition(.opacity)
+            } else {
+                Glyph(name: "music.note").scaleEffect(0.8)
             }
-            .frame(height: 14)
         }
-        .animation(.smooth(duration: 0.25), value: on)
-        .accessibilityHidden(true)
+        .frame(width: size, height: size)
+        .clipShape(.rect(cornerRadius: 4, style: .continuous))
+        .animation(.easeOut(duration: 0.2), value: cover)
     }
 }
 
-// gets fatter while you hold it
-private struct Track: View {
+// thin line, square knob. the knob's as far as your finger's gone, so they move together
+private struct Line: View {
     let value: Double
     let held: Bool
+    @Environment(\.glass) private var glass
     var body: some View {
         GeometryReader { g in
-            let h = held ? 10.0 : 5.0
+            let x = g.size.width * min(max(value, 0), 1)
+            let full = glass ? ink : .white, rest = glass ? Color.primary.opacity(0.25) : Color(0x7A7A7A)
             ZStack(alignment: .leading) {
-                Capsule().fill(.primary.opacity(0.18))
-                Rectangle().fill(ink).frame(width: g.size.width * min(max(value, 0), 1))
+                Capsule().fill(rest).frame(height: 4)
+                Capsule().fill(full).frame(width: x, height: 4)
+                RoundedRectangle(cornerRadius: 5, style: .continuous).fill(.white).frame(width: 22, height: 22)
+                    .shadow(color: .black.opacity(0.4), radius: 2, y: 0.5)
+                    .scaleEffect(held ? 1.12 : 1)
+                    .offset(x: x - 11)
             }
-            .frame(height: h)
-            .clipShape(.capsule)
             .frame(maxHeight: .infinity)
         }
-        .frame(height: 10)
-        .animation(.spring(duration: 0.25, bounce: 0.3), value: held)
+        .animation(.spring(duration: 0.2, bounce: 0.3), value: held)
         .animation(held ? nil : .smooth(duration: 0.25), value: value)
     }
 }
@@ -273,6 +347,7 @@ private struct Track: View {
 private struct Wheel: View {
     let m: Model
     let held: Bool
+    @Environment(\.glass) private var glass
     var body: some View {
         let off = m.wheel * AppBar.size.width
         Canvas { ctx, s in
@@ -280,9 +355,9 @@ private struct Wheel: View {
             var x = off.truncatingRemainder(dividingBy: gap) - gap
             var n = Int((-off / gap).rounded(.towardZero)) - 1
             while x < s.width + gap {
-                let near = 1 - min(abs(x - mid) / mid, 1), h = n % 5 == 0 ? 18.0 : 10.0
+                let near = 1 - min(abs(x - mid) / mid, 1), h = n % 5 == 0 ? 16.0 : 9.0
                 ctx.fill(Path(roundedRect: CGRect(x: x - 1, y: (s.height - h) / 2, width: 2, height: h), cornerRadius: 1),
-                         with: .color(.primary.opacity(near * (held ? 0.85 : 0.5))))
+                         with: .color((glass ? Color.primary : .white).opacity(near * (held ? 1 : 0.7))))
                 x += gap; n += 1
             }
         }
@@ -290,19 +365,64 @@ private struct Wheel: View {
     }
 }
 
-// one pip per tab, the current one's long. past 15 it only shows the ones around you
-private struct Pips: View {
-    let count: Int, at: Int
+// every tab's a key with its site's icon on it, and the one you're on opens up to show its name
+private struct Tabs: View {
+    let r: Reading
+    let first: Int
     let held: Bool
+    let width: Double
+    @Environment(\.glass) private var glass
+
     var body: some View {
-        let show = min(count, 15), lo = min(max(at - show / 2, 0), count - show)
-        HStack(spacing: 4) {
-            ForEach(lo..<(lo + show), id: \.self) { i in
-                Capsule().fill(ink.opacity(i == at ? 1 : 0.3)).frame(width: i == at ? 18 : 6, height: held ? 7 : 5)
+        let n = r.items.count, (show, gap, wide, rest) = AppBar.tabs(n, in: width - AppBar.inset(glass)), last = first + show   // the ends of the glass are round
+        HStack(spacing: gap) {
+            // by number, so the ones rolling out make room for the ones rolling in
+            ForEach(first..<max(min(last, n), first), id: \.self) { i in
+                let me = i == r.index
+                HStack(spacing: 7) {
+                    SiteBadge(icon: r.icons.indices.contains(i) ? r.icons[i] : nil, site: r.sites.indices.contains(i) ? r.sites[i] : "", title: r.items[i])
+                    if me { Text(r.items[i]).font(.system(size: 13)).lineLimit(1) }
+                }
+                .padding(.horizontal, me ? 9 : 0)
+                .frame(width: me ? wide : rest, height: BarView.tall(glass) - (glass ? 6 : 0))
+                .background(glass ? Color.primary.opacity(me ? (held ? 0.26 : 0.16) : 0) : me && held ? .held : .keycap)
+                .clipShape(.rect(cornerRadius: glass ? 16 : 5.5, style: .continuous))
+                .overlay { if me, !glass { RoundedRectangle(cornerRadius: 5.5, style: .continuous).strokeBorder(.white, lineWidth: 2) } }
+                .transition(.opacity)
             }
         }
-        .frame(height: 7)
-        .animation(.spring(duration: 0.22, bounce: 0.25), value: at)
-        .animation(.spring(duration: 0.22, bounce: 0.25), value: held)
+        .frame(width: width)
+        .mask { LinearGradient(stops: [.init(color: .black.opacity(first > 0 ? 0.15 : 1), location: 0), .init(color: .black, location: 0.06),
+                                       .init(color: .black, location: 0.94), .init(color: .black.opacity(last < n ? 0.15 : 1), location: 1)], startPoint: .leading, endPoint: .trailing) }
+        .animation(.spring(duration: 0.2, bounce: 0.1), value: r.index)
+        .animation(.spring(duration: 0.2, bounce: 0.1), value: first)
+    }
+}
+
+// the site's own icon. until there is one, its first letter
+struct SiteBadge: View {
+    let icon: SiteIcon?
+    let site: String, title: String
+    var body: some View {
+        // #12 = slide 12. a number doesn't need a tile
+        if site.hasPrefix("#"), Int(site.dropFirst()) != nil { Text(site.dropFirst()).font(.system(size: 13, weight: .medium)).monospacedDigit().fixedSize() }
+        else { tile.frame(width: 16, height: 16).clipShape(.rect(cornerRadius: 3.5, style: .continuous)) }
+    }
+
+    @ViewBuilder private var tile: some View {
+        if let icon {
+            let plate: Color? = switch icon.back { case .none: nil; case .light: .white; case .dark: Color(0x3A3A3C) }
+            Image(nsImage: icon.image).resizable().interpolation(.high).scaledToFit().padding(plate == nil ? 0 : 1.5).background(plate ?? .clear)
+        } else {
+            Text((site.isEmpty ? title : site).first.map { String($0).uppercased() } ?? "").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(SiteBadge.color(site))
+        }
+    }
+
+    // same site, same color, every time
+    static func color(_ site: String) -> Color {
+        guard !site.isEmpty else { return Color(0x6B6B6B) }
+        let h = site.unicodeScalars.reduce(UInt32(5381)) { $0 &* 33 &+ $1.value }
+        return Color(hue: Double(h % 360) / 360, saturation: 0.5, brightness: 0.55)
     }
 }

@@ -14,7 +14,7 @@ struct SetupView: View {
         case .access: ("hand.point.up.left.fill", "One switch and you're in",
                        "Trackbar needs Accessibility so the cursor stays still while you use the strip. Turn on Trackbar in the list and this closes by itself.\n\nAlready on? That's from an older version. Remove it with the minus button, then open Trackbar again.")
         case .trackpad: ("exclamationmark.triangle.fill", "Can't read the trackpad",
-                         "Trackbar needs the built-in trackpad on a MacBook, or a Magic Trackpad. If you've got one connected, quit and open Trackbar again.")
+                         "Trackbar needs the built-in trackpad on a MacBook, or a Magic Trackpad. Connect one and this closes by itself.")
         case .move: ("folder.fill", "Move it to Applications first",
                      "Drag Trackbar into your Applications folder, then open it from there. Otherwise macOS forgets the permission it needs.")
         }

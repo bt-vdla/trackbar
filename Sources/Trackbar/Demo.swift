@@ -7,13 +7,15 @@ final class Demo: NSObject {
     private var t0 = 0.0, last = 0.0, gaps: [Double] = [], state = 0
     private var link: CADisplayLink?
 
+    static let volume = 0.82   // about where its key is
+
     static func run() -> Never {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let d = Demo()
         Motor.shared.strength = 0
         d.m.pose(.everywhere, ["Brightness": Reading(value: 0.8), "Volume": Reading(value: 0.4)], x: 0, hover: nil, grabbed: nil)
-        let p = Panel(BarView(m: d.m).padding(.bottom, 16), size: CGSize(width: AppBar.size.width + 80, height: 140))
+        let p = Panel(BarView(m: d.m).padding(.bottom, 16), size: BarView.window)
         d.m.onShow = { p.present($0) }
         d.link = NSScreen.main?.displayLink(target: d, selector: #selector(step))
         d.link?.add(to: .main, forMode: .common)
@@ -45,17 +47,17 @@ final class Demo: NSObject {
         case ..<0.4: break
         case ..<2.0:   // sweep across, then back to volume
             if state == 0 { state = 1; m.handle(.down(0.1), t) }
-            m.handle(.move(s < 1.2 ? ease(0.1, 0.9, 0.55, 1.2) : ease(0.9, 0.42, 1.2, 1.7)), t)
-        case ..<3.4: m.handle(.move(0.42 + 0.12 * sin((s - 2) * 5)), t)
+            m.handle(.move(s < 1.2 ? ease(0.1, 0.97, 0.55, 1.2) : ease(0.97, Demo.volume, 1.2, 1.7)), t)
+        case ..<3.4: m.handle(.move(Demo.volume + 0.08 * sin((s - 2) * 5)), t)
         case ..<3.6: if state == 1 { state = 2; m.handle(.up, t) }
         case ..<3.8:
             if state == 2 {
                 state = 3
-                m.readings["Song"] = Shot.song(0.2)
                 m.use(.spotify)
-                m.handle(.down(0.2), t)
+                m.readings["Song"] = Shot.song(0.2)
+                m.handle(.down(0.36), t)
             }
-        case ..<5.6: m.handle(.move(ease(0.2, 0.5, 3.8, 5.4)), t)
+        case ..<5.6: m.handle(.move(ease(0.36, 0.55, 3.8, 5.4)), t)
         case ..<5.8: if state == 3 { state = 4; m.handle(.up, t) }
         case ..<7: break
         default:

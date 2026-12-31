@@ -15,4 +15,4 @@ if [ "$new" != "$(cat .build/built 2>/dev/null)" ] || [ ! -d "$app" ]; then
   echo "$new" > .build/built
 fi
 open "$app"
-echo "trackbar's running, look in the menu bar"
+echo "trackbar's running"

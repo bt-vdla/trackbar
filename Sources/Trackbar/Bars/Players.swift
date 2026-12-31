@@ -6,10 +6,10 @@ extension AppBar {
 
     private static func player(_ p: Player) -> AppBar {
         AppBar(name: p.name, apps: [p.app], controls: [
+            .button("Previous", NSImage.touchBarRewindTemplateName, width: 54) { p.tell("previous track") },
+            .button("Play or Pause", NSImage.touchBarPlayTemplateName, onIcon: NSImage.touchBarPauseTemplateName, width: 54, isOn: { p.playing }) { p.tell("playpause") }.join,
+            .button("Next", NSImage.touchBarFastForwardTemplateName, width: 54) { p.tell("next track") }.join,
             .song("Song", get: { p.song() }, set: { p.seek($0) }),
-            .button("Previous", "backward.fill") { p.tell("previous track") },
-            .button("Play or Pause", "play.fill", onIcon: "pause.fill", isOn: { p.playing }) { p.tell("playpause") },
-            .button("Next", "forward.fill") { p.tell("next track") },
         ])
     }
 }
@@ -23,7 +23,7 @@ struct Player {
     static let spotify = Player(name: "Spotify", app: "com.spotify.client", length: "(duration of current track) / 1000", art: "artwork url of current track")
     static let music = Player(name: "Music", app: "com.apple.Music", length: "duration of current track", art: "persistent ID of current track")
 
-    var running: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: app).isEmpty }
+    var running: Bool { Do.running(app) }
     // running check first, or asking a closed app opens it
     var playing: Bool { running && ask("return player state is playing").0?.booleanValue ?? false }
     func tell(_ what: String) { if running { _ = ask(what) } }

@@ -2,13 +2,15 @@ import Foundation
 
 // turns one finger into hovers, presses and drags. no ui or hardware in here so --check can test it
 struct Hand {
-    struct Zone { var range: ClosedRange<Double>; var drags: Bool }
+    struct Zone { var range: ClosedRange<Double>; var drags: Bool; var width: Double { range.upperBound - range.lowerBound } }
     enum Out: Equatable { case show, hover(Int?), tick, press(Int, tapped: Bool), grab(Int), drag(Int, Double), drop(Int), lift }
 
     static let rest = 0.08       // hold this long and the bar shows up
     static let grabAfter = 0.18  // pause this long on a slider to grab it
-    static let sticky = 0.022    // how far past an edge you go before it lets go of the one you're on
-    static let near = 0.09       // lift and tap about the same spot, and you get the one you were on
+    // how far past an edge you go before it lets go of the one you're on. less for thin keys, or you'd be well into the next one
+    static func sticky(_ z: Zone) -> Double { min(0.022, z.width * 0.25) }
+    // lift and tap about the same spot, and you get the one you were on. only keys, the wide ones are easy enough to hit
+    static func near(_ z: Zone) -> Double { min(0.09, max(z.width * 0.75, 0.02)) }
 
     private(set) var hover: Int?
     private(set) var grabbed: Int?
@@ -21,7 +23,7 @@ struct Hand {
         t0 = t; x0 = nx; x = nx; far = 0; stillX = nx; stillT = t
         defer { kept = nil }
         guard up else { hover = nil; return [] }
-        if let k = kept, zones.indices.contains(k.i), abs(nx - k.x) < Hand.near { hover = k.i } else { hover = Hand.zone(nx, nil, zones) }
+        if let k = kept, zones.indices.contains(k.i), !zones[k.i].drags, abs(nx - k.x) < Hand.near(zones[k.i]) { hover = k.i } else { hover = Hand.zone(nx, nil, zones) }
         // bar's already up, so landing on a slider means you want it
         if let h = hover, zones[h].drags { grabbed = h; return [.show, .hover(h), .grab(h)] }
         return [.show, .hover(hover)]
@@ -71,14 +73,18 @@ struct Hand {
     mutating func swap(_ zones: [Zone]) -> Int? {
         grabbed = nil
         kept = nil
+        wasShown = false   // you haven't seen this one, so lifting isn't a tap
         stillX = .infinity
         hover = touching && shown ? Hand.zone(x, nil, zones) : nil
         return hover
     }
 
+    // the keys moved over while you weren't touching. tap again and you still get the one you were on
+    mutating func keep(_ i: Int?) { kept = i.flatMap { i in kept.map { (i, $0.x) } } }
+
     // nearest zone, but you've got to get a bit past the edge to leave the one you're on
     static func zone(_ x: Double, _ old: Int?, _ zones: [Zone]) -> Int? {
-        if let o = old, zones.indices.contains(o), x > zones[o].range.lowerBound - sticky, x < zones[o].range.upperBound + sticky { return o }
+        if let o = old, zones.indices.contains(o), x > zones[o].range.lowerBound - sticky(zones[o]), x < zones[o].range.upperBound + sticky(zones[o]) { return o }
         return zones.indices.min { gap(x, zones[$0]) < gap(x, zones[$1]) }
     }
     private static func gap(_ x: Double, _ z: Zone) -> Double { max(z.range.lowerBound - x, x - z.range.upperBound, 0) }

@@ -7,18 +7,44 @@ import SwiftUI
     var strip: Double { didSet { d.set(strip, forKey: "strip"); apply() } }         // share of the pad
     var bottom: Bool { didSet { d.set(bottom, forKey: "bottom"); apply() } }          // which edge
     var strength: Double { didSet { d.set(strength, forKey: "strength"); apply() } }
+    var stay: Double { didSet { d.set(stay, forKey: "stay") } }                      // seconds it's up after you let go
+    var glass: Bool { didSet { d.set(glass, forKey: "glass") } }
+    var gear: Bool { didSet { d.set(gear, forKey: "gear"); arrange() } }            // settings on the end of the bar
     var off: Set<String> { didSet { d.set(Array(off), forKey: "off"); changed() } }
+    var layouts: [String: Layout] { didSet { save(layouts, "layouts"); arrange() } }   // by bar
+    var added: [OwnApp] { didSet { save(added, "added"); arrange() } }
     var welcomed: Bool { didSet { d.set(welcomed, forKey: "welcomed") } }
     var ready = false          // Accessibility is on and the strip is live
+    private(set) var bars: [AppBar] = AppBar.all   // with your changes. the default one's first
+    @ObservationIgnored private var edits = 0
+    @ObservationIgnored var trying: String? { didSet { if trying != oldValue { changed() } } }   // the bar you're changing, so you can feel it out while you do
     @ObservationIgnored var changed: () -> Void = {}
+    @ObservationIgnored var open: () -> Void = {}
 
     private init() {
-        d.register(defaults: ["strip": 0.18, "strength": 0.7])
+        d.register(defaults: ["strip": 0.18, "strength": 0.7, "stay": 1.0])
         strip = d.double(forKey: "strip")
         strength = d.double(forKey: "strength")
+        stay = min(max(d.double(forKey: "stay"), Settings.stays.lowerBound), Settings.stays.upperBound)
+        glass = d.bool(forKey: "glass")
+        gear = d.bool(forKey: "gear")
         bottom = d.bool(forKey: "bottom")
         welcomed = d.bool(forKey: "welcomed")
         off = Set(d.stringArray(forKey: "off") ?? [])
+        layouts = d.data(forKey: "layouts").flatMap { try? JSONDecoder().decode([String: Layout].self, from: $0) } ?? [:]
+        added = d.data(forKey: "added").flatMap { try? JSONDecoder().decode([OwnApp].self, from: $0) } ?? []
+        arrange()
+    }
+    static let stays = 0.5...10.0
+
+    private func save(_ v: some Encodable, _ k: String) { d.set(try? JSONEncoder().encode(v), forKey: k) }
+
+    // the ones it came with, plus yours
+    var stock: [AppBar] { AppBar.all + added.map { AppBar(name: $0.name, apps: [$0.id], id: $0.id, controls: Array(AppBar.everywhere.controls[..<AppBar.everywhere.mine])) } }
+    private func arrange() {
+        edits += 1
+        bars = stock.map { $0.arranged(layouts[$0.id] ?? Layout(), edit: edits).geared(gear) }
+        changed()
     }
 
     func apply() {
@@ -26,58 +52,5 @@ import SwiftUI
         let edge = Float(1 - strip)
         Trackpad.shared.lock.with { Trackpad.shared.strip.edge = edge; Trackpad.shared.strip.bottom = bottom }
         changed()
-    }
-}
-
-// the little menu bar popover
-struct SettingsView: View {
-    @Bindable var s = Settings.shared
-    let film: Film
-    var help: () -> Void = {}
-    var seen: () -> Void = {}
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if !s.ready {
-                Button { SetupView.openAccess() } label: { Label("Turn On Accessibility", systemImage: "exclamationmark.triangle.fill").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent)
-            }
-            Picker("Edge", selection: $s.bottom) {
-                Text("Top").tag(false)
-                Text("Bottom").tag(true)
-            }
-            .pickerStyle(.segmented)
-            row("Strip Size", "\(Int((s.strip * 100).rounded()))%") {
-                Slider(value: $s.strip, in: 0.1...0.3)
-            }
-            row("Haptics", s.strength < 0.05 ? "Off" : "\(Int((s.strength * 100).rounded()))%") {
-                Slider(value: $s.strength, in: 0...1) { editing in if !editing { Motor.shared.tick(.notch) } }
-            }
-            Divider()
-            VStack(spacing: 8) {
-                ForEach(AppBar.all) { b in
-                    toggle(b.name, Binding(get: { !s.off.contains(b.id) }, set: { if $0 { s.off.remove(b.id) } else { s.off.insert(b.id) } }))
-                }
-            }
-            Divider()
-            toggle("Film Mode (F1)", Binding(get: { film.on }, set: { film.on = $0 }))
-            Button("How It Works", action: help).buttonStyle(.plain)
-            Link("Report a Bug", destination: URL(string: "https://github.com/nithinaru/trackbar/issues")!).foregroundStyle(.primary)
-            Button("Quit Trackbar") { NSApp.terminate(nil) }.keyboardShortcut("q").buttonStyle(.plain).foregroundStyle(.secondary)
-        }
-        .padding(16)
-        .frame(width: 250)
-        .onAppear(perform: seen)
-    }
-
-    private func row(_ name: String, _ value: String, @ViewBuilder _ slider: () -> some View) -> some View {
-        VStack(spacing: 4) {
-            HStack { Text(name); Spacer(); Text(value).foregroundStyle(.secondary).monospacedDigit() }
-            slider().controlSize(.small).accessibilityLabel(name)
-        }
-    }
-
-    private func toggle(_ name: String, _ on: Binding<Bool>) -> some View {
-        HStack { Text(name); Spacer(); Toggle(name, isOn: on).labelsHidden().toggleStyle(.switch).controlSize(.mini) }
     }
 }

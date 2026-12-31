@@ -22,7 +22,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleIconName</key><string>Trackbar</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSUIElement</key><true/>
-<key>NSAppleEventsUsageDescription</key><string>So the bar can show your song and tabs, and switch them.</string>
+<key>NSAppleEventsUsageDescription</key><string>So the bar can show your song, tabs, slides and sheets, and switch them.</string>
 </dict></plist>
 PLIST
 # hardened, so nothing else can load itself into trackbar and borrow its Accessibility

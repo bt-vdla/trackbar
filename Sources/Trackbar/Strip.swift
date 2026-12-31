@@ -30,7 +30,8 @@ struct Strip {
 
     var edge: Float = 0.82    // above this = strip
     var grabbed = false       // holding a slider, so drifting out of the strip is fine
-    var open = false          // the bar's on screen
+    var up = false            // the bar's on screen
+    var open = false          // it's only just been used, so you can land a bit low
     var bottom = false        // strip's along the bottom edge instead. thumbs live there, so it's pickier
     private var landedOpen = false
     private(set) var owned: Set<Int32> = []
@@ -47,18 +48,18 @@ struct Strip {
         var down = fingers.filter(\.down)
         if bottom { for i in down.indices { down[i].pad.pos.y = 1 - down[i].pad.pos.y } }   // same rules, upside down
         let ids = Set(down.map(\.id))
-        // bar's already up and your eyes are on the screen, so don't be picky about where you land
+        // your eyes are on the bar, so don't be picky about where you land
         let top = open ? edge - 0.16 : edge
         for f in down where !seen.contains(f.id) && lead == nil {
             // thumbs brush the top edge while typing, and palms sit on the very sides
             if f.pad.pos.y > top, !typing, !bottom || down.count == 1, (0.01...0.99).contains(f.pad.pos.x) {
-                if owned.isEmpty { landed = (t, f.pad.pos.x, f.pad.pos.y); slid = false; landedOpen = open }
+                if owned.isEmpty { landed = (t, f.pad.pos.x, f.pad.pos.y); slid = false; landedOpen = up }
                 owned.insert(f.id)
             }
         }
         owned.formIntersection(ids)
 
-        if let f = down.first(where: { owned.contains($0.id) }), !grabbed {
+        if let f = down.first(where: { owned.contains($0.id) }) {
             let fresh = t - landed.at < 0.25
             let dx = abs(f.pad.pos.x - landed.x), dy = abs(f.pad.pos.y - landed.y)
             // a thumb parked at the bottom doesn't count
@@ -69,7 +70,7 @@ struct Strip {
             let leaving = fresh && !slid && dy > 0.05 && dy > dx                                 // straight up or down, so mousing
             let gaveUp = !slid && dy > 0.25 && dy > dx * 2                                       // rested, then went off to mouse
             let thumb = bottom && !slid && down.count > 1   // just resting there while another finger points
-            if scrolling || leaving || gaveUp || thumb { owned = [] }
+            if scrolling || leaving || !grabbed && (gaveUp || thumb) { owned = [] }
         }
         seen = ids
 
