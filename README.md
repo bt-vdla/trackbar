@@ -6,7 +6,9 @@
 
 <p align="center">your macbook trackpad is a touch bar now. and you can feel the buttons.</p>
 
-![the bars](docs/bars.png)
+<p align="center">made by <a href="https://github.com/nithinaru">Nithin Aruswamy</a>. this is <a href="https://github.com/bt-vdla">Bharat Vedula</a>'s fork of <a href="https://github.com/nithinaru/trackbar">the original</a>.</p>
+
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/still/hero.webp"><img src="docs/hero.webp" alt="A finger lands on the top edge of the trackpad and a Touch Bar opens. It goes through browser tabs, turns the volume up, scrubs a song and picks an emoji"></picture>
 
 Rest a finger on the top edge of your trackpad and a Touch Bar opens at the bottom of the screen, drawn to match the one on the old MacBook Pro. Slide, and every button and notch ticks under your finger, using the trackpad's own haptic motor.
 
@@ -14,7 +16,7 @@ Think of it like the Dynamic Island, but for your fingers. It's a little compani
 
 ## get it
 
-There's no download yet, so you build it. You need Xcode, macOS 26 or later, and a MacBook or a Magic Trackpad.
+There's no download of this version yet, so you build it. [The original](https://github.com/nithinaru/trackbar/releases/latest) has one. You need Xcode, macOS 26 or later, and a MacBook or a Magic Trackpad. Got the original installed? Quit it first, this one takes its place.
 
 ```sh
 git clone https://github.com/bt-vdla/trackbar
@@ -24,7 +26,7 @@ tools/bundle.sh .build/release/Trackbar /Applications/Trackbar.app
 open /Applications/Trackbar.app
 ```
 
-Trackbar walks you through the rest. It asks for Accessibility, which is how it holds the cursor still while you're on the strip, and for each app it shows things from. **Allow All** goes through them in one go. It's in the welcome, and under Permissions in settings.
+Trackbar walks you through the rest. It asks for Accessibility, which is how it holds the cursor still while you're on the strip, for each app it shows things from, and for your calendar, so the Next key can join your meetings. **Allow All** goes through them in one go. It's in the welcome, and under Permissions in settings.
 
 To update, quit Trackbar, run `git pull` in that folder, then the last three lines again.
 
@@ -49,9 +51,11 @@ The name of whatever you're on shows up right above it, so you don't have to lea
 
 Rather use the bottom edge? Switch it in settings. Thumbs rest there, so the bar waits for a slide or a short rest before it opens.
 
-## what's on it
+## every app has its own bar
 
-The right side stays put: brightness, volume and mute. On a call, in any app, there's a mute key for your mic next to them, and it's red while you're muted. A red mic shows up in your menu bar too, so you know even when the bar's gone. Click it to unmute. The left belongs to the app you're in. Apps without a bar of their own get media keys and Mission Control.
+![The bars for Dia, WhatsApp, Claude, Outlook, a Teams call, Word, PowerPoint, Excel, Finder and Music](docs/bars.png)
+
+From the top: Dia, WhatsApp, Claude, Outlook, a Teams call, Word, PowerPoint, Excel, Finder and Music. The left belongs to the app you're in. The colored key is [a guess at what's next](#the-next-key). The right side stays put: Rewind, brightness, volume and mute. Apps without a bar of their own get media keys and Mission Control.
 
 <details>
 <summary><b>see the bar for each app</b></summary>
@@ -81,21 +85,55 @@ The right side stays put: brightness, volume and mute. On a call, in any app, th
 
 </details>
 
-## on a call
+## you can feel it
 
-Teams, WhatsApp, your browser and any app you add have a second bar for when you're on a call in them. Pick **On a Call** on the app's page in settings and set it up like the other one.
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/still/keys.webp"><img src="docs/keys.webp" alt="Close up of the Word bar. Heading 1, bold, italic and track changes light up white as they get pressed"></picture>
+
+Every key says its name as you slide over it, and lights up while it's on. A key that's on feels deeper than one that's off. The middle of a slider is a deeper notch, the ends are a wall, and it gets stronger as it gets louder. Muting is a thud, unmuting is two quick ones. Three in a row means it's asking if you're sure.
+
+## press for more
+
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/still/volume.webp"><img src="docs/volume.webp" alt="Close up of the volume key opening into a slider as it gets pressed, going down and up, then folding back as the finger eases off"></picture>
+
+Press a bit harder on volume or brightness and the key opens into a slider under your finger. Ease off and it folds back, without lifting.
+
+## your tabs, in your fingers
+
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/still/tabs.webp"><img src="docs/tabs.webp" alt="Close up of browser tabs with their site icons. The one under the finger opens up to show its title"></picture>
+
+Press and slide, and they roll by with their own site icons. Stop on the one you want and ease off.
 
 ## the next key
 
-The colored key in the middle is a guess at what you want next, in the color of the app it's about. It joins the meeting that's starting, takes you back to your call or to Claude when it's waiting for you, saves what you changed, pastes what you just copied, sends the email you're writing, and learns what you usually do. In an app it doesn't know, Apple's on-device model picks from that app's menus.
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/still/next.webp"><img src="docs/next.webp" alt="Close up of the Next key turning from a blue Save into a purple Join for a meeting in 2 minutes, then into an orange key that goes back to Claude"></picture>
+
+The colored key in the middle is a guess at what you want next, in the color of the app it's about. It joins the meeting that's starting, takes you back to your call or to Claude when it's waiting for you, saves what you changed, pastes what you just copied, sends the email you're writing, and learns what you usually do. In an app it doesn't know, Apple's on-device model picks from that app's menus, if Apple Intelligence is on and your Mac's in English.
 
 It never changes while your finger's down, and anything that can't be taken back needs a proper click instead of a tap. It counts the names of the keys and apps you use, only on your Mac. **Forget Habits** in settings clears it, and you can switch the key off there too.
 
-## you can feel it
+## rewind
 
-Sliding along, a key that's on feels deeper than one that's off. The middle of a slider is a deeper notch, the ends are a wall, and it gets stronger as it gets louder. Muting is a thud, unmuting is two quick ones. Three in a row means it's asking if you're sure.
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/still/rewind.webp"><img src="docs/rewind.webp" alt="Close up of the Rewind key opening into a wheel. Sliding left goes six steps back, sliding right comes forward again"></picture>
+
+Press on Rewind and slide left to go back through everything you did, one tick a step. Slide right to come forward again. It's the app's own undo and redo, so it works wherever those do.
+
+## on a call
+
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/still/call.webp"><img src="docs/call.webp" alt="Close up of the Teams call bar. Leave asks first, and the mic key at the end turns red when it is muted"></picture>
+
+There's a mute key for your mic at the end of the bar, in any app, and it's red while you're muted. A red mic shows up in your menu bar too, so you know even when the bar's gone. Click it to unmute.
+
+Teams, WhatsApp, your browser and any app you add have a second bar for when you're on a call in them. Pick **On a Call** on the app's page in settings and set it up like the other one.
+
+## black or glass
+
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/still/glass.webp"><img src="docs/glass.webp" alt="Close up of the glass bar with emoji keys bending the colors behind them, going from light to dark"></picture>
+
+You start with the black one, drawn to match the real Touch Bar. The other one is Liquid Glass, and it follows light and dark. Switch in settings.
 
 ## make it yours
+
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/still/settings.webp"><img src="docs/settings.webp" alt="The Finder page in settings. The Screenshot key gets dragged onto the bar, and Reset puts it back"></picture>
 
 Open Trackbar from your apps. It starts with your Mac, and there's a switch for that in there too. Want a shortcut? Turn on **Settings Button** and there's a gear at the end of the bar.
 
@@ -103,7 +141,6 @@ Open Trackbar from your apps. It starts with your Mac, and there's a switch for 
 - **New Shortcut** makes a key out of any keyboard shortcut, with your name and icon on it.
 - **Emoji** are yours to pick. Click one to change it, or add more with New Emoji.
 - **Add App** gives a bar to an app that doesn't have one.
-- **Touch Bar or Glass.** The old black one, or Liquid Glass keys that follow light and dark.
 - **Stays Open** is how long the bar hangs around after you lift, from half a second to ten.
 
 Top or bottom edge, strip size and haptic strength are in there too. **F1** is film mode: ticks you can hear and a mini trackpad on screen (fn+F1 if yours does brightness).
@@ -118,6 +155,8 @@ One that comes with the app is one small file. If you make one, open a pull requ
 Goes in `Sources/Trackbar/Bars`:
 
 ```swift
+import AppKit
+
 extension AppBar {
     static let reminders = AppBar(name: "Reminders", apps: ["com.apple.reminders"], controls: [
         .button("New Reminder", NSImage.touchBarAddTemplateName) { Do.key("n", .maskCommand) },
@@ -136,7 +175,7 @@ Then add `.reminders` to `AppBar.all`. Icons are Apple's Touch Bar icons or SF S
 - **touches:** a private macOS framework, MultitouchSupport, reports every finger about 120 times a second. A finger only counts if it lands in the strip.
 - **ticks:** the same framework drives the haptic motor directly. Apple's public API has three fixed taps, so these are custom shapes: light for an edge, medium for a notch, firm for a press.
 - **the cursor:** trackpad events get held back while you're on the strip. A plugged in mouse still works.
-- **the bar:** drawn in SwiftUI at the real one's size, 1004 by 30 points, with the Touch Bar icons macOS still ships. No Xcode and no simulator. It never takes focus from your app.
+- **the bar:** drawn in SwiftUI to the real one's measurements, 1004 by 30 points plus room for the Next key, with the Touch Bar icons macOS still ships. It isn't Xcode's simulator. It never takes focus from your app.
 
 ## good to know
 
@@ -144,12 +183,13 @@ Then add `.reminders` to `AppBar.all`. Icons are Apple's Touch Bar icons or SF S
 - Site icons come from the ones Dia, Chrome or Arc already saved on your Mac. Safari doesn't share its, so you get letters there.
 - The Outlook keys are for Outlook's own shortcuts. If you switched it to Apple Mail's or Gmail's, some won't match.
 - Teams' activity and chat keys open the first two things on its app bar, so if you moved those around you'll get something else. And if you switched Teams to Slack's or Zoom's shortcuts, most of its keys won't match.
-- Teams and Outlook light up by what their own buttons say, so that only works in English.
+- Teams, Outlook, WhatsApp, Claude and Photos light up by what their own buttons and menus say, so that only works in English. Same for the Next key's Send, and for knowing Claude's waiting.
 - In WhatsApp and FaceTime the call key presses their own mute, so everyone can see you're muted. Everywhere else it mutes the mic itself, so the app you're calling with won't show it, and you get your mic back about ten seconds after you hang up. If your mic can't be muted (some USB and Bluetooth ones can't), the key doesn't show up.
 - macOS asks once before it can talk to Spotify, Music, Finder, Word, PowerPoint, Excel or your browser. If you said no, it won't ask again, so you turn it on under Automation in System Settings.
 - It leans on private frameworks, so a macOS update could break it, and it can't go on the App Store.
 - After an update, macOS wants a fresh yes. Remove Trackbar from the Accessibility list with the minus button, then open it again.
-- I've only tested it on a 14" M3 Pro. The app bars use each app's normal shortcuts, but most haven't been tried in the real apps yet.
+- The clips up there are the real bar with a scripted finger, and made-up tabs, songs and meetings.
+- It's only been tested on 14" MacBook Pros. The app bars use each app's normal shortcuts, but most haven't been tried in the real apps yet.
 
 ## poke at it
 
@@ -163,10 +203,12 @@ Then add `.reminders` to `AppBar.all`. Icons are Apple's Touch Bar icons or SF S
 ./tools/probe.sh                                 # raw touches, cursor hold and haptics
 ```
 
-## thanks
+## who made it
 
-Trackbar was made by [Nithin Aruswamy](https://nithinaruswamy.com) ([GitHub](https://github.com/nithinaru), [original](https://github.com/nithinaru/trackbar)). This version is by [Bharat Vedula](https://www.diisruption.com/) ([GitHub](https://github.com/bt-vdla)).
+**[Nithin Aruswamy](https://nithinaruswamy.com)** made Trackbar ([GitHub](https://github.com/nithinaru), [original](https://github.com/nithinaru/trackbar)). The idea is Nithin's, and so is everything this version stands on: reading the trackpad, the haptic ticks, holding the cursor still, the Liquid Glass bar, the first app bars with their scrubbers, tabs and wheels, the welcome, film mode, and the little apple holding a glass bar. If you like this, [star the original](https://github.com/nithinaru/trackbar). It has a ready-made download too.
 
-[nospeaker](https://github.com/os6/nospeaker) for working out the haptic motor.
+**[Bharat Vedula](https://www.diisruption.com/)** made this fork ([GitHub](https://github.com/bt-vdla)). It adds the black Touch Bar look, key names, pressing deeper, the Next key, Rewind, muting on calls, the settings window, and bars for WhatsApp, Claude, Outlook, Teams, Word, PowerPoint, Excel, Finder, Mail, Messages, Notes, Calendar, Photos, Maps and Calculator.
 
-MIT license. Independent project, not affiliated with Apple.
+[nospeaker](https://github.com/os6/nospeaker) worked out the haptic motor.
+
+[MIT license](LICENSE), © 2026 Nithin Aruswamy. Independent project, not affiliated with Apple.
