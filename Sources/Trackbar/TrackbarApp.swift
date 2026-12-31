@@ -10,6 +10,8 @@ enum Main {
         if let i = a.firstIndex(of: "--shot"), a.count > i + 1 { Shot.run(a[i + 1], a.count > i + 2 ? a[i + 2] : "finder") }
         #if DEBUG   // or anything on your Mac could read your tabs and sheets through us
         if let i = a.firstIndex(of: "--ask"), a.count > i + 1 { exit(Check.ask(a[i + 1], pick: a.count > i + 2 ? Int(a[i + 2]) : nil) ? 0 : 1) }
+        if let i = a.firstIndex(of: "--live"), a.count > i + 1 { DispatchQueue.global().async { Check.live(a[i + 1]) }; NSApplication.shared.setActivationPolicy(.prohibited); RunLoop.main.run() }
+        if a.contains("--next") { Check.next(); exit(0) }
         #endif
         if a.contains("--demo") { Demo.run() }
         TrackbarApp.main()
@@ -40,13 +42,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var sign: NSStatusItem?
     private var spot: Panel?
     private var muted = false
+    private var talking: String?   // the app in front, if you're on a call in it
+    private var quiet = 0          // how many times in a row it's looked like you're not
 
     func applicationDidFinishLaunching(_ n: Notification) {
         NSApp.setActivationPolicy(.accessory)
         // two of us would fight over the cursor
         if let id = Bundle.main.bundleIdentifier, NSRunningApplication.runningApplications(withBundleIdentifier: id).count > 1 { return NSApp.terminate(nil) }
         // don't leave without giving you your mic back
-        Call.tell = { [weak self] in self?.model.call($0, muted: $1); self?.show(muted: $1) }
+        Call.tell = { [weak self] in self?.model.call($0, muted: $1); self?.show(muted: $1); self?.listenIn() }
         Do.strip.async { Call.begin() }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in Do.strip.sync { Call.free() } }
         // straight off the disk image macOS runs a throwaway copy, and Accessibility won't stick to that
@@ -77,7 +81,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         Settings.shared.changed = { [weak self] in self?.follow() }
         Settings.shared.open = { [weak self] in _ = self?.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false) }
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.follow() }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.follow(); self?.listenIn() }
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.listenIn() }.tolerance = 0.5
         Settings.shared.apply()
         Cover.arrived = { [model] in if model.visible { model.refresh() } }
         naps()
@@ -153,13 +158,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return i
     }()
 
+    // on a call in the app you're in? then it gets its call bar
+    private func listenIn() {
+        guard !away, let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier, let b = Settings.shared.bars.first(where: { $0.apps.contains(id) }), b.talks else { return }
+        Do.q.async { [weak self] in
+            let on = Call.here(id)
+            DispatchQueue.main.async {
+                // the keys never swap while you're looking at them. next time, then
+                guard let self, NSWorkspace.shared.frontmostApplication?.bundleIdentifier == id, !self.model.touching, !self.model.visible else { return }
+                self.quiet = on ? 0 : self.quiet + 1
+                let new = on ? id : self.talking == id && self.quiet < 3 ? id : nil   // everyone goes quiet for a moment
+                if new != self.talking { self.talking = new; self.follow() }
+            }
+        }
+    }
+
     // the bar follows whatever app's in front
     private func follow() {
         let s = Settings.shared, front = NSWorkspace.shared.frontmostApplication, id = front?.bundleIdentifier
-        let trying = id == Bundle.main.bundleIdentifier ? welcome.practicing ? s.bars.first : s.bars.first { $0.id == s.trying } : nil
+        let trying = id == Bundle.main.bundleIdentifier ? welcome.practicing ? s.bars.first : s.onCall ? s.trying.flatMap { s.calls[$0] } ?? s.bars.first { $0.id == s.trying } : s.bars.first { $0.id == s.trying } : nil
         // settings still wants to know which bar it'd be when it's off
-        let bar = trying ?? AppBar.for(id, in: s.bars, off: []), on = !away && (trying != nil || bar.map { !s.off.contains($0.id) } ?? false)
+        let usual = AppBar.for(id, in: s.bars, off: [])
+        let bar = trying ?? (id != nil && id == talking ? usual.flatMap { s.calls[$0.id] } : nil) ?? usual, on = !away && (trying != nil || bar.map { !s.off.contains($0.id) } ?? false)
         if !away, let bar { model.use(bar); model.front = front }
+        if let id { Do.q.async { Next.moved(to: id) } }
+        if !away { model.prime() }
         let edge = on ? Float(1 - s.strip) : 2   // 2 = no strip at all
         Trackpad.shared.lock.with { Trackpad.shared.strip.edge = edge }
         if !on { model.letGo() }

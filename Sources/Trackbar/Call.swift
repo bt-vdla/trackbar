@@ -23,7 +23,7 @@ enum Call {
     // what the key and the menu bar show
     static var tell: (_ on: Bool, _ muted: Bool) -> Void = { _, _ in }
     private static var state = (on: false, muted: false) {
-        didSet { if state != oldValue { let s = state; DispatchQueue.main.async { tell(s.on, s.muted) } } }
+        didSet { let who = state.on ? with.first ?? since.keys.first : nil; seat.with { sitting = who }; if state != oldValue { let s = state; DispatchQueue.main.async { tell(s.on, s.muted) } } }
     }
     // between two rooms nobody's got your mic for a bit. you're still muted, so the key stays
     // but if one of them can't be muted there's no key, or it'd say you're muted when you're not. unless the app does it
@@ -31,6 +31,25 @@ enum Call {
         if app == true { return (true, true) }
         if mics.isEmpty { return (wanted, wanted) }
         return app == nil && !mics.allSatisfy(\.can) ? (false, false) : (true, mics.allSatisfy { $0.can && $0.quiet })
+    }
+    // the app you're on a call in. the part that's got your mic is often a helper, so it's whoever's name it starts with. fine from anywhere
+    private static let seat = Lock()
+    private static var sitting: String?
+    static var room: String? {
+        guard let who = seat.with({ sitting })?.lowercased() else { return nil }
+        if who.hasPrefix("com.apple.avconferenced") { return "com.apple.FaceTime" }
+        return NSWorkspace.shared.runningApplications.first { a in a.activationPolicy == .regular && a.bundleIdentifier.map { who.hasPrefix($0.lowercased()) } == true }?.bundleIdentifier
+    }
+    // on a call in this one? muted, some of them let go of your mic. so then it's whether teams has a leave button up. only for Do.q
+    static func here(_ id: String) -> Bool {
+        if room == id { return true }
+        guard id == "com.microsoft.teams2", sounds(id) else { return false }   // looking through its windows isn't free
+        return Buttons.has(id, ["Leave", "Leave call", "Hang up"]) && Buttons.has(id, ["Mute mic", "Unmute mic", "Mute", "Unmute"])
+    }
+    private static func sounds(_ id: String) -> Bool {
+        ids(system, kAudioHardwarePropertyProcessObjectList).contains {
+            (ask($0, kAudioProcessPropertyIsRunningOutput, UInt32(0)) == 1 || ask($0, kAudioProcessPropertyIsRunningInput, UInt32(0)) == 1) && text($0, kAudioProcessPropertyBundleID)?.lowercased().hasPrefix(id.lowercased()) == true
+        }
     }
     static var ours: Bool { wanted && gone == nil && state.muted }
     static var muted: Bool {

@@ -44,22 +44,22 @@ extension AppBar {
         .button("Settings", "gearshape") { Do.key(",", .maskCommand) },
     ])
 
-    // the call keys press its shortcuts, and light up by what its own buttons say. ⌘1 and ⌘2 go by the order of your own app bar
+    // the call keys only show up while you're on one (AppBar.onCall). they press its shortcuts, and light up by what its own buttons say. ⌘1 and ⌘2 go by the order of your own app bar
     static let teams = AppBar(name: "Teams", apps: ["com.microsoft.teams2"], controls: [
-        .button("Mute Mic", "mic", width: 52) { Do.key("m", [.maskCommand, .maskShift]) }.lit("mic.slash.fill") { Buttons.says("com.microsoft.teams2", on: ["Unmute mic", "Unmute"], off: ["Mute mic", "Mute"]) },
-        .button("Camera", "video", width: 52) { Do.key("o", [.maskCommand, .maskShift]) }.lit("video.fill") { Buttons.says("com.microsoft.teams2", on: ["Turn camera off", "Turn off camera"], off: ["Turn camera on", "Turn on camera"]) }.join,
-        .button("Raise Hand", "hand.raised", width: 52) { Do.key("k", [.maskCommand, .maskShift]) }.lit("hand.raised.fill") { Buttons.says("com.microsoft.teams2", on: ["Lower your hand", "Lower hand"], off: ["Raise your hand", "Raise hand", "Raise"]) }.join,
-        .button("Share Screen", "rectangle.inset.filled.and.person.filled", width: 52) { Do.key("e", [.maskCommand, .maskShift]) }.lit { Buttons.says("com.microsoft.teams2", on: ["Stop sharing", "Stop presenting"], off: ["Share"]) }.join,
-        // the shortcut hangs up without asking. so it takes two
-        .button("Leave", "phone.down.fill", width: 80, isOn: { now() < leaving }) {
-            if now() < leaving { leaving = 0; Do.key("h", [.maskCommand, .maskShift]) } else { leaving = now() + 4 }
-        }.with { $0.fill = 0xD93A2F; $0.onName = "Leave?" },
         .button("New Chat", NSImage.touchBarComposeTemplateName, width: 56) { Do.key("n", .maskCommand) },
         .button("Search", NSImage.touchBarSearchTemplateName, width: 56) { Do.key("e", .maskCommand) },
         .button("Activity", "bell", width: 52) { Do.key("1", .maskCommand) }.lit("bell.fill") { Buttons.open("com.microsoft.teams2", "Activity") }.choice,
         .button("Chat", "bubble.left.and.bubble.right", width: 52) { Do.key("2", .maskCommand) }.lit("bubble.left.and.bubble.right.fill") { Buttons.open("com.microsoft.teams2", "Chat") }.choice.join,
         .button("Calendar", "calendar", width: 52) { Do.link("msteams://teams.microsoft.com/l/calendar/surface") }.lit { Buttons.open("com.microsoft.teams2", "Calendar") }.choice.join   // it's ⌘2, ⌘3 or ⌘4 depending who you ask,
     ], extras: [
+        .button("Mute Mic", "mic", width: 52) { Do.key("m", [.maskCommand, .maskShift]) }.lit("mic.slash.fill") { Buttons.says("com.microsoft.teams2", on: ["Unmute mic", "Unmute"], off: ["Mute mic", "Mute"]) },
+        .button("Camera", "video", width: 52) { Do.key("o", [.maskCommand, .maskShift]) }.lit("video.fill") { Buttons.says("com.microsoft.teams2", on: ["Turn camera off", "Turn off camera"], off: ["Turn camera on", "Turn on camera"]) }.join,
+        .button("Raise Hand", "hand.raised", width: 52) { Do.key("k", [.maskCommand, .maskShift]) }.lit("hand.raised.fill") { Buttons.says("com.microsoft.teams2", on: ["Lower your hand", "Lower hand"], off: ["Raise your hand", "Raise hand", "Raise"]) }.join,
+        .button("Share Screen", "rectangle.inset.filled.and.person.filled", width: 52) { Do.key("e", [.maskCommand, .maskShift]) }.lit { Buttons.says("com.microsoft.teams2", on: ["Stop sharing", "Stop presenting"], off: ["Share"]) }.join.with { $0.deep = Share.keys; $0.ready = Share.open },
+        // the shortcut hangs up without asking. so it takes two
+        .button("Leave", "phone.down.fill", width: 80, isOn: { now() < leaving }) {
+            if now() < leaving { leaving = 0; Do.key("h", [.maskCommand, .maskShift]) } else { leaving = now() + 4 }
+        }.with { $0.fill = 0xD93A2F; $0.onName = "Leave?" },
         .button("New Meeting", "calendar.badge.plus") { Do.key("n", [.maskCommand, .maskControl]) },
         .button("Answer", "phone.fill") { Do.key("a", [.maskCommand, .maskShift]) }.with { $0.fill = 0x2FA84F },
         .button("Answer Video", "video.fill") { Do.key("v", [.maskCommand, .maskShift]) }.with { $0.fill = 0x2FA84F },

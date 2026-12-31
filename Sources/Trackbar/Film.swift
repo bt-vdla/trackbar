@@ -44,7 +44,8 @@ private final class Clicks {
     private var next = 0
     private static let fmt = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!
     private let sounds: [Tick: AVAudioPCMBuffer] = [
-        .edge: click(3200, 0.10), .notch: click(2300, 0.2), .firm: click(1300, 0.42),
+        .seam: click(3600, 0.06), .edge: click(3200, 0.10), .lit: click(2700, 0.18), .next: click(3000, 0.24), .notch: click(2300, 0.2), .deep: click(1500, 0.4), .wall: click(900, 0.5),
+        .firm: click(1300, 0.42), .off: click(700, 0.5), .on: click(2000, 0.4), .no: click(1000, 0.5), .half: click(2600, 0.25), .ease: click(3000, 0.12),
     ]
 
     func start() {

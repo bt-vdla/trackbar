@@ -281,7 +281,7 @@ struct WelcomeView: View {
     }
 
     private var bar: some View {
-        BarView(m: w.fake).frame(width: BarView.window.width, height: 84).scaleEffect(0.62).frame(width: 640, height: 54).accessibilityHidden(true)
+        BarView(m: w.fake).frame(width: BarView.window.width, height: 84).scaleEffect(0.55).frame(width: 640, height: 54).accessibilityHidden(true)
     }
 
     // the color of the page. same one behind the picture and behind everything

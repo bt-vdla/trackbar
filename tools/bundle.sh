@@ -24,6 +24,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleIconName</key><string>Trackbar</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSUIElement</key><true/>
+<key>NSCalendarsFullAccessUsageDescription</key><string>So the Next key can take you straight into a meeting that's starting.</string>
 <key>NSAppleEventsUsageDescription</key><string>So the bar can show your song, tabs, slides and sheets, and switch them.</string>
 </dict></plist>
 PLIST

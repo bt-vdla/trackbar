@@ -15,6 +15,10 @@ struct Reading: Equatable {
     var ids: [String] = []     // and what the app calls it, if it has a name for it
     var index = 0
     var seconds = 0.0          // song length
+    var fill: UInt32?          // the smart key's color, it goes by the app
+    var icon = ""              // and its icon
+    var home = ""              // the app it's about, if that's not the one you're in
+    var careful = false        // can't be taken back, so it wants a proper press
 }
 
 struct Control: Identifiable {
@@ -43,18 +47,28 @@ struct Control: Identifiable {
     var joined = false           // same key as the one before, with a seam between
     var level = false            // the icon goes up and down with it, like the volume's waves
     var lights = false           // lights up while it's on, even with a second icon
+    var firm = false             // wants a push before it moves, like the volume. resting on it's only looking
     var opens: Double?           // looks like a key until you hold it, then it's a slider this wide
     var oneOf: String?           // only one of the ones with the same name here is lit at a time
+    var peek: Peek.Back?         // a light press shows you, and this is how it goes back
+    var tries: ((Int) -> Bool)?  // a wheel that can run out. false = that's the end
+    var onApp = false            // sits in the strip, but talks to the app you're in
     var flips = false            // opens or closes the whole control strip
+    var deep: (() -> [Control])? // press harder, or keep pressing, and it unfolds into these
+    var ready: () -> Void = {}   // what has to happen when it does
+    var careful = false          // everyone's going to see it, so a tap's not enough
+    var label: String?           // goes next to the icon
+    var shuts = false            // the last thing you'd do in there, so it folds back up after
     var own: String?             // one you made yourself. two of those can have the same name
     var id: String { own ?? name }
     var drags: Bool { kind != .button }
     func name(_ r: Reading?) -> String {
         if level, let r { return r.hushed ? "\(name) Muted" : "\(name) \(Int((r.value * 100).rounded()))%" }
+        if let r, tries != nil || id == AppBar.nextKey, !r.title.isEmpty { return id == AppBar.nextKey ? r.by : r.title }
         return r?.on == true ? onName ?? name : name
     }
     func word(_ r: Reading?) -> String? { r?.on == true && onIcon == nil ? onName ?? word : word }
-    func fill(_ r: Reading?) -> UInt32? { r?.on == true ? onFill ?? fill : fill }
+    func fill(_ r: Reading?) -> UInt32? { r?.fill ?? (r?.on == true ? onFill ?? fill : fill) }
     var isEmoji: Bool { word?.count == 1 && word?.first?.isEmoji == true }
     // room either side of a slider's line. the finger uses it too, so the knob keeps up with you
     var ends: (left: Double, right: Double) { kind == .song ? (204, 76) : (44, 22) }
@@ -84,7 +98,7 @@ struct Control: Identifiable {
         Control(name: name, icon: icon, kind: .jog(every: every), width: width, step: step)
     }
     static func picker(_ name: String, width: Double = 470, get: @escaping () -> Reading, pick: @escaping (Reading) -> Void) -> Control {
-        Control(name: name, icon: "square.on.square", kind: .picker, width: width, read: get, pick: pick)
+        Control(name: name, icon: "square.on.square", kind: .picker, width: width, read: get, pick: pick, peek: .pick)
     }
 
     static func wide(_ word: String) -> Double { (word as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 15)]).width.rounded(.up) + 24 }
@@ -107,7 +121,7 @@ struct AppBar: Identifiable {
 
     init(name: String, apps: [String], id: String? = nil, controls: [Control], extras: [Control] = [], strip: [Control] = AppBar.strip) {
         self.name = name; self.apps = apps; self.id = id ?? name; self.extras = extras; mine = controls.count; roomy = strip.isEmpty || AppBar.fits(controls)
-        self.controls = AppBar.fit(controls, in: strip.isEmpty ? AppBar.size.width : AppBar.room) + strip
+        self.controls = AppBar.fit(controls, in: strip.isEmpty ? AppBar.short : AppBar.room) + (strip.isEmpty ? [] : [AppBar.next]) + strip
     }
 
     // add yours here. anything not listed gets the everywhere bar
@@ -120,7 +134,9 @@ struct AppBar: Identifiable {
     }
 
     // --- where every key sits, in points. measured off apple's own bar. the drawing and the finger both use this ---
-    static let size = CGSize(width: 1004, height: 30)
+    static let short = 1004.0, nextWidth = 116.0
+    static var smart = true   // the smart key gets its own spot between your app and the strip, so nothing else has to move for it
+    static var size: CGSize { CGSize(width: short + (smart ? nextWidth + stripGap : 0), height: 30) }
     static let gap = 8.0, seam = 2.5, stripWidth = 304.0, stripGap = 16.0, room = 684.0
     static let gone = Hand.Zone(range: 2...2, drags: false)   // off the end, so no finger's ever nearest to it
 
@@ -144,9 +160,9 @@ struct AppBar: Identifiable {
             return zip(cs, steps).map { c, s in x += s; defer { x += c.width }; return (x, c.width) }
         }
         let all = AppBar.size.width, right = all - AppBar.stripWidth
-        let app = lay(controls[..<mine], 0, mine == controls.count ? all : AppBar.room)
-        guard let open, let w = controls[open].opens else { return app + lay(controls[mine...], right, AppBar.stripWidth) }
-        return app + (mine..<controls.count).map { $0 == open ? (all - w, w) : nil }
+        let app = lay(controls[..<mine], 0, mine == controls.count ? all : AppBar.room) + (tail > mine ? [(AppBar.room + AppBar.stripGap, AppBar.nextWidth)] : [])
+        guard let open, let w = controls[open].opens else { return app + lay(controls[tail...], right, AppBar.stripWidth) }
+        return app + (tail..<controls.count).map { $0 == open ? (all - w, w) : nil }
     }
 
     func zones(open: Int? = nil) -> [Hand.Zone] {
@@ -154,10 +170,13 @@ struct AppBar: Identifiable {
         return zip(controls, frames(open: open)).enumerated().map { i, p in
             guard let f = p.1 else { return AppBar.gone }
             // the little arrow's too thin to land on, so it gets the space next to it as well
-            let extra = i == mine && open == nil && p.0.flips ? AppBar.stripGap - 2 : 0
-            return Hand.Zone(range: (f.x - extra) / w ... (f.x + f.width) / w, drags: p.0.drags, firm: p.0.opens != nil && open == nil)
+            let extra = i == tail && open == nil && p.0.flips ? AppBar.stripGap - 2 : 0
+            return Hand.Zone(range: (f.x - extra) / w ... (f.x + f.width) / w, drags: p.0.drags, firm: p.0.firm || p.0.opens != nil && open == nil, peeks: p.0.peek != nil)
         }
     }
+
+    // where the strip starts. the smart key's just before it
+    var tail: Int { controls.indices.contains(mine) && controls[mine].id == AppBar.nextKey ? mine + 1 : mine }
 
     // the first of its apps you've got
     var url: URL? { apps.lazy.compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.first }
@@ -187,7 +206,7 @@ struct AppBar: Identifiable {
         guard bar.controls.indices.contains(i), let f = frames[i] else { return nil }
         let c = bar.controls[i]
         var name = c.name(readings[c.id]), mid = f.x + f.width / 2
-        if c.kind == .song || c.word(readings[c.id]) == name && Control.wide(name) - 12 <= f.width { return nil }
+        if c.kind == .song || c.label != nil && !c.careful || c.word(readings[c.id]) == name && Control.wide(name) - 12 <= f.width { return nil }
         if c.kind == .picker, let r = readings[c.id], r.items.indices.contains(r.index) {
             let t = tabs(r.items.count, in: f.width - inset), all = t.wide + Double(t.show - 1) * (t.rest + t.gap)
             if !r.items[r.index].isEmpty { name = r.items[r.index] }

@@ -39,7 +39,7 @@ extension AppBar {
                 let plain = !id.isEmpty && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
                 let how = goID.flatMap { plain ? String(format: $0, id) : nil } ?? String(format: go, r.index + 1)
                 _ = Do.script(app, "tell application id \"\(app)\" to " + how)
-            }),
+            }).with { $0.firm = true; $0.peek = nil },   // you slide past these all day, so brushing one shouldn't switch you
             .button("New Tab", NSImage.touchBarAddTemplateName, width: 48) { Do.key("t", .maskCommand) },
         ] + extra)
     }

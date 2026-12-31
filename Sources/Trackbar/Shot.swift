@@ -14,6 +14,7 @@ enum Shot {
         let glass = CommandLine.arguments.contains("glass")
         let of = CommandLine.arguments.firstIndex(of: "at").map { CommandLine.arguments[$0 + 1] } ?? name
         var bar = name == "more" ? .more : AppBar.all.first { $0.name.lowercased() == of.lowercased() } ?? .everywhere
+        if CommandLine.arguments.contains("call") { bar = bar.calling(Layout()) }   // what it turns into on a call
         if ["settings", "try", "yours"].contains(name) { Settings.shared.ready = true }
         let some: [String: Permissions.State] = ["com.apple.finder": .on, "company.thebrowser.dia": .on, "com.microsoft.Word": .ask, "com.microsoft.Powerpoint": .off]
         Permissions.shared.pose(CommandLine.arguments.contains("allowed") ? Dictionary(uniqueKeysWithValues: Permissions.shared.apps.map { ($0.apps[0], .on) }) : some, access: CommandLine.arguments.contains("allowed"))
@@ -28,11 +29,20 @@ enum Shot {
         if has("silent") { r["Volume"]?.hushed = true; r["Mute"] = Reading(on: true) }
         for k in ["Louder", "Quieter"] { r[k] = r["Volume"] }; for k in ["Brighter", "Dimmer"] { r[k] = r["Brightness"] }
         if has("lit") { for c in bar.controls where c.lights || c.read != nil && c.kind == .button && !c.level && !c.mode { r[c.name] = Reading(on: true) } }
+        // next Save, join, home = the smart key with something on it
+        if let i = CommandLine.arguments.firstIndex(of: "next") {
+            let id = bar.apps.first ?? "", to = has("home") ? "com.microsoft.teams2" : ""
+            r[AppBar.nextKey] = has("join") ? Reading(title: "Join", by: "Join Design Review, in 2 min", ids: ["j"], fill: Tint.of("com.microsoft.teams2"), icon: "video.fill")
+                : Reading(title: has("home") ? "Teams" : CommandLine.arguments[i + 1], by: has("home") ? "Back to your call in Teams" : "Save your changes", ids: ["s"], fill: Tint.of(has("home") ? to : id), icon: "square.and.arrow.down", home: to)
+        }
+        if let i = CommandLine.arguments.firstIndex(of: "back") { r["Rewind"] = Reading(title: CommandLine.arguments[i + 1]) }
         if has("icons") { r["Tabs"]?.icons = SiteIcon.find(sites, in: "Dia/User Data") }
         if has("many"), let t = r["Tabs"] { r["Tabs"] = Reading(items: t.items + t.items, sites: t.sites + t.sites, icons: t.icons + t.icons, index: 2) }   // for people with a lot of tabs
         if has("presenting") { for c in bar.controls where c.onName != nil { r[c.name] = Reading(on: true) } }
         if has("gear") { bar = bar.geared(true) }
         if has("calling") || has("muted") { bar = bar.calling(true); r[AppBar.mic.id] = Reading(on: has("muted")) }
+        // unfold = that key, opened up
+        if let i = CommandLine.arguments.firstIndex(of: "unfold"), let k = at(CommandLine.arguments[i + 1]), let b = bar.unfolding(bar.controls[k]) { bar = b }
         // on = which key the finger's on. volume = the strip's slider, open
         let on = CommandLine.arguments.firstIndex(of: "on").flatMap { i in CommandLine.arguments.count > i + 1 ? at(CommandLine.arguments[i + 1]) : nil }
         let slid = CommandLine.arguments.contains("slid") ? at("Volume") : nil
@@ -47,7 +57,7 @@ enum Shot {
             }
             if CommandLine.arguments.contains("done") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { m.handle(.up, now()) } }
         }
-        let size = page == nil ? CGSize(width: 1120, height: 300) : WelcomeView.size
+        let size = page == nil ? CGSize(width: 1240, height: 300) : WelcomeView.size
         let view = ZStack {
             LinearGradient(colors: dark ? [Color(red: 0.08, green: 0.1, blue: 0.25), Color(red: 0.4, green: 0.16, blue: 0.4), Color(red: 0.75, green: 0.35, blue: 0.3)]
                                         : [Color(red: 0.55, green: 0.76, blue: 0.95), Color(red: 0.93, green: 0.8, blue: 0.85), Color(red: 0.98, green: 0.7, blue: 0.5)],
@@ -83,6 +93,7 @@ enum Shot {
 
         if name == "settings" {
             let w = SettingsWindow(film: Film(m), live: m, help: {}).make(at: AppBar.all.first { $0.name == of }?.id ?? ([SettingsWindow.permissions, SettingsWindow.about].contains(of) ? of : SettingsWindow.general))
+            if CommandLine.arguments.contains("call") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { Settings.shared.onCall = true } }
             w.orderFrontRegardless()
             // drag x y x y, to see a key move. only our own window hears about it
             let a = CommandLine.arguments

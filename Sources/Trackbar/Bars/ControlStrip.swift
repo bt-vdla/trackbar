@@ -4,6 +4,7 @@ import AppKit
 extension AppBar {
     static let strip = share([
         Control(name: "More", icon: "chevron.compact.left", kind: .button, width: 15, flips: true),
+        rewind.join,
         light.with { $0.opens = stripWidth }.join,
         sound.with { $0.opens = stripWidth }.join,
         mute.join,
@@ -30,6 +31,9 @@ extension AppBar {
     static let mic = Control.button("Mute Me", NSImage.touchBarAudioInputTemplateName, onIcon: NSImage.touchBarAudioInputMuteTemplateName, isOn: { Call.muted }) { Call.muted.toggle() }
         .with { $0.onName = "Unmute Me"; $0.onFill = 0xD93A2F }
 
+    static let rewind = Control(name: "Rewind", icon: "clock.arrow.circlepath", kind: .jog(every: 0.022), width: 60, read: { Rewind.read() })
+        .with { $0.opens = stripWidth; $0.onApp = true; $0.tries = { Rewind.step($0) } }
+
     static let gear = Control.button("Trackbar Settings", "gearshape.fill") { DispatchQueue.main.async { Settings.shared.open() } }
 
     // however many there are, they split the same room. so your app's keys never move
@@ -39,12 +43,28 @@ extension AppBar {
     }
     private func ending(_ keys: [Control]) -> AppBar {
         var b = self
-        b.controls = controls[..<mine] + AppBar.share(keys)
+        b.controls = controls[..<tail] + AppBar.share(keys)
         return b
     }
 
     // settings on the end, if you want it
-    func geared(_ on: Bool) -> AppBar { on && mine < controls.count ? ending(controls[mine...] + [AppBar.gear.join]) : self }
+    func geared(_ on: Bool) -> AppBar { on && tail < controls.count ? ending(controls[tail...] + [AppBar.gear.join]) : self }
+    // without the smart key, or without rewind, if you'd rather
+    func having(next: Bool, rewind: Bool) -> AppBar {
+        guard tail < controls.count else { return self }
+        var b = rewind ? self : ending(controls[tail...].filter { $0.id != AppBar.rewind.id })
+        if !next, b.tail > b.mine { b.controls.remove(at: b.mine) }
+        return b
+    }
+
+    // what a key unfolds into. the strip stays as it is
+    static let folded = "Unfolded"
+    func unfolding(_ c: Control) -> AppBar? {
+        guard let keys = c.deep?(), mine < controls.count else { return nil }
+        var b = AppBar(name: c.name, apps: apps, id: AppBar.folded, controls: [Control(name: "Back to \(name)", icon: "xmark.circle.fill", kind: .button, width: 44, flips: true)] + keys)
+        b.controls = Array(b.controls[..<b.mine] + controls[mine...])
+        return b
+    }
 
     // on a call there's one for your mic too
     func calling(_ on: Bool) -> AppBar {
@@ -53,7 +73,7 @@ extension AppBar {
         guard mine < controls.count else {
             return AppBar(name: name, apps: apps, id: id, controls: on ? controls + [AppBar.mic.with { $0.width = 66 }] : controls.filter { $0.id != AppBar.mic.id }, strip: [])
         }
-        var keys = controls[mine...].filter { $0.id != AppBar.mic.id }
+        var keys = controls[tail...].filter { $0.id != AppBar.mic.id }
         if on { keys.insert(AppBar.mic.join, at: keys.last?.id == AppBar.gear.id ? keys.count - 1 : keys.count) }
         return ending(keys)
     }

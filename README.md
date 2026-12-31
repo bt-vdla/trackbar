@@ -45,8 +45,13 @@ Building it again resets the Accessibility switch. Turn it back on and you're go
 | slide | move between controls, with a tick at every edge |
 | tap or press | push the button you're on |
 | press a bit harder on volume or brightness | it opens into a slider, keep going to change it |
-| pause on a song, tabs or a wheel, then slide | change it, one tick per notch |
+| press deeper on a key with a dot, or hold it | it unfolds. Share Screen in Teams turns into screen, window and sound. Not finished: it opens, but picking one doesn't share yet |
+| ease off a slider without lifting | you're back on the bar, slide on to any other key |
+| pause on a song, slides or a wheel, then slide | change it, one tick per notch |
 | tap the little arrow | the whole control strip: media keys, Mission Control, Apps |
+| press on your browser's tabs, then slide | go through them. ease off or lift and you're on that one |
+| press lightly and hold on slides, text styles or Quick Look | see it first. ease off and it goes back, press all the way and it stays |
+| press on Rewind, then slide | go back through everything you did, and forward again |
 | lift | the bar folds away, after as long as you like |
 
 The name of whatever you're on shows up right above it, so you don't have to learn the icons. Songs and tabs change when you let go. Two fingers still scroll, like always.
@@ -67,7 +72,7 @@ The right side stays put: brightness, volume and mute. On a call, in any app, th
 | WhatsApp | new chat, search, previous and next chat, unread, archive, five emoji |
 | Claude | back, forward, sidebar, new, search, previous and next chat, attach, dictate |
 | Outlook | new, reply, reply all, forward, archive, flag, unread, mail, calendar |
-| Teams | mute, camera, raise hand, share, leave (it asks first), new chat, search, activity, chat, calendar |
+| Teams | new chat, search, activity, chat, calendar. on a call: mute, camera, raise hand, share, leave (it asks first), activity, chat, calendar |
 | Word | normal and three headings, bold, italic, underline, bullets, comment, track changes, focus |
 | PowerPoint | present, your slides, new slide, duplicate, comment. While you're presenting: end, your slides, black screen, laser, pen |
 | Excel | your sheets, AutoSum, currency, percent, number, filter, sort |
@@ -84,6 +89,20 @@ The right side stays put: brightness, volume and mute. On a call, in any app, th
 | Final Cut, CapCut, iMovie, QuickTime, Resolve | play, jog wheel, undo |
 
 </details>
+
+## on a call
+
+Teams, WhatsApp, your browser and any app you add have a second bar for when you're on a call in them. Pick **On a Call** on the app's page in settings and set it up like the other one.
+
+## the next key
+
+The colored key in the middle is a guess at what you want next, in the color of the app it's about. It joins the meeting that's starting, takes you back to your call or to Claude when it's waiting for you, saves what you changed, pastes what you just copied, sends the email you're writing, and learns what you usually do. In an app it doesn't know, Apple's on-device model picks from that app's menus.
+
+It never changes while your finger's down, and anything that can't be taken back needs a proper click instead of a tap. It counts the names of the keys and apps you use, only on your Mac. **Forget Habits** in settings clears it, and you can switch the key off there too.
+
+## you can feel it
+
+Sliding along, a key that's on feels deeper than one that's off. The middle of a slider is a deeper notch, the ends are a wall, and it gets stronger as it gets louder. Muting is a thud, unmuting is two quick ones. Three in a row means it's asking if you're sure.
 
 ## make it yours
 
@@ -130,7 +149,7 @@ Then add `.reminders` to `AppBar.all`. Icons are Apple's Touch Bar icons or SF S
 
 ## good to know
 
-- Nothing you do gets recorded or sent anywhere. The only thing it downloads is the album cover, from Spotify.
+- Nothing you do gets sent anywhere. What the Next key learns stays on your Mac. The only thing it downloads is the album cover, from Spotify.
 - Site icons come from the ones Dia, Chrome or Arc already saved on your Mac. Safari doesn't share its, so you get letters there.
 - The Outlook keys are for Outlook's own shortcuts. If you switched it to Apple Mail's or Gmail's, some won't match.
 - Teams' activity and chat keys open the first two things on its app bar, so if you moved those around you'll get something else. And if you switched Teams to Slack's or Zoom's shortcuts, most of its keys won't match.

@@ -4,6 +4,9 @@ import SwiftUI
 struct AboutPage: View {
     // newest first. add a line when you change VERSION
     static let versions: [(number: String, date: String, by: String, new: [String])] = [
+        ("1.2.0", "31 December 2026", "Bharat Vedula", [
+            "Next: one key that knows what you'll want, in that app's color", "A separate bar for when you're on a call, so Teams' call keys stay out of the way", "Press deeper on Share Screen in Teams to see screen, window and sound. Picking one doesn't work yet", "Rewind: slide back and forward through undo", "Press lightly to look, all the way to keep it", "Ease off a slider and you're back on the bar, without lifting",
+            "You can feel what's on, the middle and the ends, muting, and what can't be undone"]),
         ("1.1.0", "31 December 2026", "Bharat Vedula", [
             "Touch Bar and Glass looks", "Bars for WhatsApp, Claude, Outlook, Teams, Word, PowerPoint and Excel", "Edit every bar, with your own shortcuts and emoji",
             "Mute your mic on any call", "All permissions on one page", "Icons that follow volume, brightness and what's on, in Teams, Outlook and Photos too", "Press a bit harder to open volume and brightness"]),

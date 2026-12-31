@@ -22,13 +22,16 @@ struct BarView: View {
     var look: Bool?   // nil = whatever you picked
     @Environment(\.accessibilityReduceMotion) private var calm
     static let edge = 6.0   // black around the keys
-    static let window = CGSize(width: AppBar.size.width + 80, height: 110)   // room for the shadow
+    static let window = CGSize(width: AppBar.short + AppBar.nextWidth + AppBar.stripGap + 80, height: 110)   // room for the shadow, and the smart key even if it's off
+    // a small screen, or big text
+    static var fits: Double { min(1, ((NSScreen.main?.frame.width ?? 9999) - 16) / (AppBar.size.width + 2 * edge)) }
     static func tall(_ glass: Bool) -> Double { glass ? 38 : AppBar.size.height }   // no black around it, so the keys take the room
 
     var body: some View {
         let glass = look ?? Settings.shared.glass
         Group { if glass { clear } else { black } }
             .overlay(alignment: .topLeading) { tip(glass) }
+            .scaleEffect(BarView.fits, anchor: .bottom)
             .environment(\.glass, glass)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .animation(calm ? .easeOut(duration: 0.15) : .spring(duration: 0.38, bounce: m.visible ? 0.16 : 0), value: m.visible)
@@ -52,7 +55,8 @@ struct BarView: View {
 
     private func keys(_ h: Double) -> some View {
         ZStack(alignment: .topLeading) {
-            Keys(m: m, bar: m.bar, frames: m.bar.frames(), from: 0, to: m.bar.mine).id(m.bar.id).transition(.opacity)
+            Keys(m: m, bar: m.bar, frames: m.bar.frames(), from: 0, to: m.bar.mine).id(m.bar.id)
+                .transition(m.from.map { calm ? .opacity : .opacity.combined(with: .scale(scale: 0.12, anchor: UnitPoint(x: $0, y: 0.5))) } ?? .opacity)   // out of the key you pressed
             // stays put while the app side changes
             if m.bar.mine < m.bar.controls.count {
                 Keys(m: m, bar: m.bar, frames: m.bar.frames(open: m.opened), from: m.bar.mine, to: m.bar.controls.count)
@@ -60,7 +64,7 @@ struct BarView: View {
             }
         }
         .frame(width: AppBar.size.width, height: h, alignment: .topLeading)
-        .animation(.easeOut(duration: 0.18), value: m.bar.id)
+        .animation(m.from != nil && !calm ? .spring(duration: 0.34, bounce: 0.18) : .easeOut(duration: 0.18), value: m.bar.id)
         .animation(calm ? nil : .spring(duration: 0.26, bounce: 0.12), value: m.opened)
         .animation(calm ? nil : .spring(duration: 0.26, bounce: 0.12), value: m.bar.controls.contains { $0.id == AppBar.mic.id })   // someone's calling
     }
@@ -133,7 +137,7 @@ struct Keys: View {
         for i in from..<to {
             guard let f = frames[i] else { continue }
             let c = bar.controls[i]
-            if c.joined, m.opened != i, let l = out.last { out[out.count - 1].width = f.x + f.width - l.x } else { out.append((c.id, f.x, f.width, c.fill)) }
+            if c.joined, m.opened != i, let l = out.last { out[out.count - 1].width = f.x + f.width - l.x } else { out.append((c.id, f.x, f.width, c.id == AppBar.nextKey ? m.readings[c.id]?.fill : c.fill)) }
         }
         return out
     }
@@ -197,7 +201,7 @@ struct KeyView: View {
         let color = bright ? Color(on ? 0xFFFFFF : 0xDEDEDE) : on && isKey || selected ? fill.map { Color($0) } ?? .lit : on || held ? .held : Color(fill ?? 0x444444)
         return UnevenRoundedRectangle(topLeadingRadius: l, bottomLeadingRadius: l, bottomTrailingRadius: t, topTrailingRadius: t, style: .continuous)
             .fill(color)
-            .overlay { if on, isKey, !bright, fill != nil || calm { RoundedRectangle(cornerRadius: 5.5, style: .continuous).fill(.white.opacity(0.25)) } }
+            .overlay { if on, isKey, !bright, fill != nil || calm { RoundedRectangle(cornerRadius: 5.5, style: .continuous).fill(.white.opacity(c.id == AppBar.nextKey ? 0.1 : 0.25)) } }
             .background(alignment: .leading) { if !first, !on { Rectangle().fill(Color.seam).frame(width: AppBar.seam + 1).offset(x: -AppBar.seam) } }
     }
 
@@ -206,19 +210,38 @@ struct KeyView: View {
         case .button: button
         case .slider: if isKey { Glyph(name: c.icon, level: level) } else { slider }
         case .song: song
-        case .jog: jog
+        case .jog: if isKey { Glyph(name: c.icon) } else { jog }
         case .picker: picker
         }
     }
 
     @ViewBuilder private var button: some View {
-        if let word = c.word(r) { Text(word).font(.system(size: 15)).lineLimit(1).padding(.horizontal, 6) }
+        if c.id == AppBar.nextKey { smart }
+        else if let word = c.word(r) { Text(word).font(.system(size: 15)).lineLimit(1).padding(.horizontal, 6) }
         else {
             HStack(spacing: 7) {
                 if let k = r.cover { Art(cover: k, size: 20) }
                 Glyph(name: r.on ? c.onIcon ?? c.icon : c.icon, level: level)
+                if let l = c.label { Text(l).font(.system(size: 15)).lineLimit(1).minimumScaleFactor(0.8) }
             }
+            .padding(.horizontal, c.label == nil ? 0 : 8)
+            // there's more under this one
+            .overlay(alignment: .bottomTrailing) { if c.deep != nil { Circle().frame(width: 3.5, height: 3.5).opacity(0.7).offset(x: 7, y: 1) } }
         }
+    }
+
+    // the app's own icon if it takes you there. if not, what it does
+    private var smart: some View {
+        HStack(spacing: 6) {
+            if !r.home.isEmpty, let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: r.home) { Image(nsImage: NSWorkspace.shared.icon(forFile: u.path)).resizable().frame(width: 20, height: 20) }
+            else if !r.icon.isEmpty { Glyph(name: r.icon).fixedSize().scaleEffect(0.9) }
+            if r.title.isEmpty { Glyph(name: c.icon).opacity(0.35) }   // still thinking
+            Text(r.title).font(.system(size: 15, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .padding(.horizontal, 8)
+        .id(r.ids)
+        .transition(.opacity)
+        .animation(.easeOut(duration: 0.2), value: r.ids)
     }
 
     private var slider: some View {

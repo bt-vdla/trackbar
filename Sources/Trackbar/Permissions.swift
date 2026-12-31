@@ -12,11 +12,13 @@ import SwiftUI
     private(set) var asking: String?
     private(set) var busy = false
     private(set) var access = AXIsProcessTrusted()
+    private(set) var calendar = Permissions.day   // for joining meetings. nothing else needs it
+    private static var day: State { Meetings.allowed ? .on : Meetings.asked ? .off : .ask }
 
     func state(_ b: AppBar) -> State { states[b.apps[0]] ?? .closed }
     // a no is an answer too, so only the ones you haven't been asked about
     var waiting: [AppBar] { apps.filter { [.ask, .closed].contains(state($0)) } }
-    var done: Bool { access && waiting.isEmpty }
+    var done: Bool { access && waiting.isEmpty && calendar != .ask }
 
     private init() {
         for id in Permissions.remembered { states[id] = .on }
@@ -26,6 +28,7 @@ import SwiftUI
     @MainActor func refresh() async {
         guard !posed else { return }
         access = AXIsProcessTrusted()
+        calendar = Permissions.day
         guard !busy else { return }
         let ids = apps.map { $0.apps[0] }
         let new = await withCheckedContinuation { c in
@@ -47,10 +50,24 @@ import SwiftUI
         busy = true
         Task {
             for b in waiting { await ask(b) }
+            if calendar == .ask { await askCalendar() }
             busy = false
             access = AXIsProcessTrusted()
             if !access { openAccess() }
         }
+    }
+    @MainActor func allowCalendar() {
+        guard !busy else { return }
+        if calendar == .off { return Permissions.settings("Privacy_Calendars") }
+        busy = true
+        Task { await askCalendar(); busy = false }
+    }
+    @MainActor private func askCalendar() async {
+        asking = "calendar"
+        defer { asking = nil }
+        NSApp.activate(ignoringOtherApps: true)
+        _ = try? await Meetings.store.requestFullAccessToEvents()
+        calendar = Permissions.day
     }
     @MainActor func allow(_ b: AppBar) {
         guard !busy else { return }
@@ -93,7 +110,12 @@ import SwiftUI
     private static var asked: Set<String> = []
 
     // ask = shows the question, and waits for you however long it takes. never on main
+    // just looking is meant to be instant, but every so often macOS never answers. and everything you press waits in line behind this. so it gets a second
     static func look(_ app: String, ask: Bool = false) -> State {
+        ask ? answer(app, ask: true) : patient.wait(app, 1) { answer(app, ask: false) } ?? .closed
+    }
+    private static let patient = Patient<State>()
+    private static func answer(_ app: String, ask: Bool) -> State {
         let target = NSAppleEventDescriptor(bundleIdentifier: app)
         // d only borrows target's memory, so keep target around until we're done
         return withExtendedLifetime(target) {
@@ -133,7 +155,25 @@ import SwiftUI
 
     // for --shot
     @ObservationIgnored private var posed = false
-    func pose(_ s: [String: State], access: Bool) { posed = true; states = s; self.access = access }
+    func pose(_ s: [String: State], access: Bool) { posed = true; states = s; self.access = access; calendar = access ? .on : .ask }
+}
+
+// asks something that might never come back. you get the answer, or what it said last time. nil if it's never said anything
+final class Patient<T> {
+    private let lock = Lock(), q = DispatchQueue(label: "patient", qos: .userInitiated, attributes: .concurrent)
+    private var last: [String: T] = [:], stuck: [String: Double] = [:]
+    func wait(_ key: String, _ s: Double, _ f: @escaping () -> T) -> T? {
+        // still waiting on that one. try again in a while, but don't collect a pile of them
+        if let t = lock.with({ stuck[key] }), now() - t < 30 { return lock.with { last[key] } }
+        let g = DispatchSemaphore(value: 0)
+        q.async { [self] in
+            let r = f()
+            lock.with { last[key] = r; stuck[key] = nil }
+            g.signal()
+        }
+        if g.wait(timeout: .now() + s) == .timedOut { lock.with { stuck[key] = now() } }
+        return lock.with { last[key] }
+    }
 }
 
 // Accessibility on top, then every app
@@ -149,6 +189,15 @@ struct PermissionsList: View {
                 }
                 Spacer()
                 status(p.access ? .on : .off, "Accessibility", asking: false) { p.openAccess() }
+            }
+            HStack(spacing: 12) {
+                Image(systemName: "calendar").font(.system(size: 22)).foregroundStyle(.tint).frame(width: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Calendar").fontWeight(.semibold)
+                    Text("Joins your next meeting from the Next key").font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                status(p.calendar, "Calendar", asking: p.asking == "calendar") { p.allowCalendar() }
             }
             Divider()
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 32), GridItem(.flexible())], spacing: 8) {

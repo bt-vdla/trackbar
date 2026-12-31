@@ -25,25 +25,25 @@ final class Ask {
 extension AppBar {
     // --- word ---
     static let word = AppBar(name: "Word", apps: ["com.microsoft.Word"], controls: [
-        style("Normal", "Normal", 5, 78) { Do.key("n", [.maskCommand, .maskShift]) },
-        style("Heading 1", "H1", 6) { Do.key("1", [.maskCommand, .maskAlternate]) }.join,
-        style("Heading 2", "H2", 7) { Do.key("2", [.maskCommand, .maskAlternate]) }.join,
-        style("Heading 3", "H3", 8) { Do.key("3", [.maskCommand, .maskAlternate]) }.join,
-        .button("Bold", NSImage.touchBarTextBoldTemplateName, width: 48, isOn: { text.on(1) }) { Do.key("b", .maskCommand) },
-        .button("Italic", NSImage.touchBarTextItalicTemplateName, width: 48, isOn: { text.on(2) }) { Do.key("i", .maskCommand) }.join,
-        .button("Underline", NSImage.touchBarTextUnderlineTemplateName, width: 48, isOn: { text.on(3) }) { Do.key("u", .maskCommand) }.join,
-        .button("Bullets", NSImage.touchBarTextListTemplateName, width: 52, isOn: { text.on(9) }) { Do.key("l", [.maskCommand, .maskShift]) },
+        style("Normal", "Normal", 5, 78) { Do.key("n", [.maskCommand, .maskShift]) }.peeks(.undo),
+        style("Heading 1", "H1", 6) { Do.key("1", [.maskCommand, .maskAlternate]) }.join.peeks(.undo),
+        style("Heading 2", "H2", 7) { Do.key("2", [.maskCommand, .maskAlternate]) }.join.peeks(.undo),
+        style("Heading 3", "H3", 8) { Do.key("3", [.maskCommand, .maskAlternate]) }.join.peeks(.undo),
+        .button("Bold", NSImage.touchBarTextBoldTemplateName, width: 48, isOn: { text.on(1) }) { Do.key("b", .maskCommand) }.peeks(.undoText),
+        .button("Italic", NSImage.touchBarTextItalicTemplateName, width: 48, isOn: { text.on(2) }) { Do.key("i", .maskCommand) }.join.peeks(.undoText),
+        .button("Underline", NSImage.touchBarTextUnderlineTemplateName, width: 48, isOn: { text.on(3) }) { Do.key("u", .maskCommand) }.join.peeks(.undoText),
+        .button("Bullets", NSImage.touchBarTextListTemplateName, width: 52, isOn: { text.on(9) }) { Do.key("l", [.maskCommand, .maskShift]) }.peeks(.undo),
         .button("Comment", "plus.bubble", width: 52) { Do.key("a", [.maskCommand, .maskAlternate]) },
         .button("Track Changes", "pencil.line", width: 52, isOn: { text.on(4) }) { Do.key("e", [.maskCommand, .maskShift]) }.join,
         .button("Focus", "rectangle.center.inset.filled", width: 52) { Do.key("f", [.maskCommand, .maskShift, .maskControl]) },
     ], extras: [
-        .button("Align Left", NSImage.touchBarTextLeftAlignTemplateName, isOn: { text.on(10) }) { Do.key("l", .maskCommand) }.choice("align"),
-        .button("Center", NSImage.touchBarTextCenterAlignTemplateName, isOn: { text.on(11) }) { Do.key("e", .maskCommand) }.choice("align").join,
-        .button("Align Right", NSImage.touchBarTextRightAlignTemplateName, isOn: { text.on(12) }) { Do.key("r", .maskCommand) }.choice("align").join,
-        .button("Justify", NSImage.touchBarTextJustifiedAlignTemplateName, isOn: { text.on(13) }) { Do.key("j", .maskCommand) }.choice("align").join,
+        .button("Align Left", NSImage.touchBarTextLeftAlignTemplateName, isOn: { text.on(10) }) { Do.key("l", .maskCommand) }.choice("align").peeks(.undo),
+        .button("Center", NSImage.touchBarTextCenterAlignTemplateName, isOn: { text.on(11) }) { Do.key("e", .maskCommand) }.choice("align").join.peeks(.undo),
+        .button("Align Right", NSImage.touchBarTextRightAlignTemplateName, isOn: { text.on(12) }) { Do.key("r", .maskCommand) }.choice("align").join.peeks(.undo),
+        .button("Justify", NSImage.touchBarTextJustifiedAlignTemplateName, isOn: { text.on(13) }) { Do.key("j", .maskCommand) }.choice("align").join.peeks(.undo),
         .button("Smaller", "textformat.size.smaller") { Do.key("[", .maskCommand) },
         .button("Bigger", "textformat.size.larger") { Do.key("]", .maskCommand) }.join,
-        .button("Strikethrough", NSImage.touchBarTextStrikethroughTemplateName, isOn: { text.on(14) }) { Do.key("x", [.maskCommand, .maskShift]) },
+        .button("Strikethrough", NSImage.touchBarTextStrikethroughTemplateName, isOn: { text.on(14) }) { Do.key("x", [.maskCommand, .maskShift]) }.peeks(.undoText),
         .button("Link", "link") { Do.key("k", .maskCommand) },
         .button("Footnote", "textformat.superscript") { Do.key("f", [.maskCommand, .maskAlternate]) },
         .button("Copy Style", "paintbrush") { Do.key("c", [.maskCommand, .maskAlternate]) },
@@ -54,9 +54,9 @@ extension AppBar {
         .button("Save", "square.and.arrow.down") { Do.key("s", .maskCommand) },
     ])
     private static func style(_ name: String, _ word: String, _ i: Int, _ width: Double = 46, _ run: @escaping () -> Void) -> Control {
-        .word(name, word, width: width, run).with { $0.read = { Reading(on: text.on(i)) } }.choice
+        .word(name, word, width: width, run).with { $0.read = { Reading(on: text.on(i), by: text.text(16)) } }.choice   // on half a paragraph it only changes how the words look
     }
-    private static let text = Ask("com.microsoft.Word", """
+    static let text = Ask("com.microsoft.Word", """
         if (count of documents) is 0 then return {}
         set {b, i, u, t, n, l} to {false, false, false, false, false, 0}
         try
@@ -93,13 +93,22 @@ extension AppBar {
         on error number e
             if e is -1712 then error number e
         end try
-        return {b, i, u, t, n, l is outline level1, l is outline level2, l is outline level3, o, a1, a2, a3, a4, s}
+        set {c, k} to {0, ""}
+        try
+            set c to (selection end of selection) - (selection start of selection)
+            set f to font object of selection
+            set k to (name of f as text) & "|" & (font size of f as text) & "|" & (bold of f as text) & "|" & (color of f as text) & "|" & (l as text)
+        on error number e
+            if e is -1712 then error number e
+        end try
+        return {b, i, u, t, n, l is outline level1, l is outline level2, l is outline level3, o, a1, a2, a3, a4, s, c, k}
         """)
 
     // --- powerpoint. while you're presenting, half of it turns into what you'd want up there ---
     static let powerpoint = AppBar(name: "PowerPoint", apps: [ppt], controls: [
         show("Present", NSImage.touchBarPlayTemplateName, "End Show", "stop.fill", { Do.key(36, .maskCommand) }, then: { during("exit slide show v") }, width: 60),
         .picker("Slides", width: 430, get: slides) { r in
+            if Peek.looking, presenting { return }   // everybody would see it
             let n = r.index + 1
             guard presenting else { _ = Do.script(ppt, slide(n)); return }
             // going to the one you're on would start its animations over
@@ -124,12 +133,12 @@ extension AppBar {
         edit("Presenter View", "rectangle.inset.filled.and.person.filled") { Do.key(36, .maskAlternate) },
         .button("Previous Slide", "chevron.left") { Do.key(116) },
         .button("Next Slide", "chevron.right") { Do.key(121) }.join,
-        edit("Bold", NSImage.touchBarTextBoldTemplateName) { Do.key("b", .maskCommand) }.lit { words.on(1) },
-        edit("Italic", NSImage.touchBarTextItalicTemplateName) { Do.key("i", .maskCommand) }.lit { words.on(2) }.join,
-        edit("Underline", NSImage.touchBarTextUnderlineTemplateName) { Do.key("u", .maskCommand) }.lit { words.on(3) }.join,
-        edit("Align Left", NSImage.touchBarTextLeftAlignTemplateName) { Do.key("l", .maskCommand) }.lit { words.on(4) }.choice("align"),
-        edit("Center", NSImage.touchBarTextCenterAlignTemplateName) { Do.key("e", .maskCommand) }.lit { words.on(5) }.choice("align").join,
-        edit("Align Right", NSImage.touchBarTextRightAlignTemplateName) { Do.key("r", .maskCommand) }.lit { words.on(6) }.choice("align").join,
+        edit("Bold", NSImage.touchBarTextBoldTemplateName) { Do.key("b", .maskCommand) }.lit { words.on(1) }.peeks(.undoText),
+        edit("Italic", NSImage.touchBarTextItalicTemplateName) { Do.key("i", .maskCommand) }.lit { words.on(2) }.join.peeks(.undoText),
+        edit("Underline", NSImage.touchBarTextUnderlineTemplateName) { Do.key("u", .maskCommand) }.lit { words.on(3) }.join.peeks(.undoText),
+        edit("Align Left", NSImage.touchBarTextLeftAlignTemplateName) { Do.key("l", .maskCommand) }.lit { words.on(4) }.choice("align").peeks(.undo),
+        edit("Center", NSImage.touchBarTextCenterAlignTemplateName) { Do.key("e", .maskCommand) }.lit { words.on(5) }.choice("align").join.peeks(.undo),
+        edit("Align Right", NSImage.touchBarTextRightAlignTemplateName) { Do.key("r", .maskCommand) }.lit { words.on(6) }.choice("align").join.peeks(.undo),
         edit("Group", "square.on.square.squareshape.controlhandles") { Do.key("g", [.maskCommand, .maskAlternate]) },
         edit("Ungroup", "square.on.square.dashed") { Do.key("g", [.maskCommand, .maskAlternate, .maskShift]) }.join,
         edit("Bring to Front", "square.3.layers.3d.top.filled") { Do.key("f", [.maskCommand, .maskShift]) },
@@ -251,17 +260,17 @@ extension AppBar {
             _ = Do.script(xl, sheet(r.items[r.index]))
         },
         .button("AutoSum", "sum", width: 54) { Do.key("t", [.maskCommand, .maskShift]) },
-        .button("Currency", "dollarsign", width: 48, isOn: { format == .currency }) { Do.key("$", .maskControl) }.choice,
-        .button("Percent", "percent", width: 48, isOn: { format == .percent }) { Do.key("%", .maskControl) }.choice.join,
-        .button("Number", "number", width: 48, isOn: { format == .number }) { Do.key("!", .maskControl) }.choice.join,
+        .button("Currency", "dollarsign", width: 48, isOn: { format == .currency }) { Do.key("$", .maskControl) }.choice.peeks(.undo),
+        .button("Percent", "percent", width: 48, isOn: { format == .percent }) { Do.key("%", .maskControl) }.choice.join.peeks(.undo),
+        .button("Number", "number", width: 48, isOn: { format == .number }) { Do.key("!", .maskControl) }.choice.join.peeks(.undo),
         .button("Filter", "line.3.horizontal.decrease", width: 50, isOn: { cell.on(5) }) { Do.key("f", [.maskCommand, .maskShift]) },
         .button("Sort", "arrow.up.arrow.down", width: 50) { Do.key("r", [.maskCommand, .maskShift]) }.join,
     ], extras: [
-        .button("Bold", NSImage.touchBarTextBoldTemplateName, isOn: { cell.on(1) }) { Do.key("b", .maskCommand) },
-        .button("Italic", NSImage.touchBarTextItalicTemplateName, isOn: { cell.on(2) }) { Do.key("i", .maskCommand) }.join,
-        .button("Underline", NSImage.touchBarTextUnderlineTemplateName, isOn: { cell.on(3) }) { Do.key("u", .maskCommand) }.join,
+        .button("Bold", NSImage.touchBarTextBoldTemplateName, isOn: { cell.on(1) }) { Do.key("b", .maskCommand) }.peeks(.undo),
+        .button("Italic", NSImage.touchBarTextItalicTemplateName, isOn: { cell.on(2) }) { Do.key("i", .maskCommand) }.join.peeks(.undo),
+        .button("Underline", NSImage.touchBarTextUnderlineTemplateName, isOn: { cell.on(3) }) { Do.key("u", .maskCommand) }.join.peeks(.undo),
         .button("Borders", "square.dashed") { Do.key("0", [.maskCommand, .maskAlternate]) },
-        .button("Date", "calendar", isOn: { format == .date }) { Do.key("#", .maskControl) }.choice,
+        .button("Date", "calendar", isOn: { format == .date }) { Do.key("#", .maskControl) }.choice.peeks(.undo),
         .button("Function", "function") { Do.key(99, .maskShift) },
         .button("Lock Reference", "lock.square") { Do.key("t", .maskCommand) },
         .button("Table", "tablecells") { Do.key("t", .maskControl) },

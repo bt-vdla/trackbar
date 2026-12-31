@@ -9,7 +9,7 @@ extension AppBar {
         view("List", NSImage.touchBarListViewTemplateName, "list view", "2").join,
         view("Columns", "rectangle.split.3x1", "column view", "3").join,
         view("Gallery", "squares.below.rectangle", "flow view", "4").join,
-        .button("Quick Look", NSImage.touchBarQuickLookTemplateName) { Do.key("y", .maskCommand) },
+        .button("Quick Look", NSImage.touchBarQuickLookTemplateName) { Do.key("y", .maskCommand) }.peeks(.again),
         .button("Get Info", NSImage.touchBarGetInfoTemplateName) { Do.key("i", .maskCommand) },
         .button("New Folder", NSImage.touchBarNewFolderTemplateName) { Do.key("n", [.maskCommand, .maskShift]) },
     ])
@@ -42,9 +42,9 @@ extension AppBar {
         .word("Title", "Title", width: 64) { Do.key("t", [.maskCommand, .maskShift]) }.lit { Ticks.on("com.apple.Notes", "t", [.maskCommand, .maskShift]) }.choice,
         .word("Heading", "Heading", width: 84) { Do.key("h", [.maskCommand, .maskShift]) }.lit { Ticks.on("com.apple.Notes", "h", [.maskCommand, .maskShift]) }.choice.join,
         .word("Body", "Body", width: 64) { Do.key("b", [.maskCommand, .maskShift]) }.lit { Ticks.on("com.apple.Notes", "b", [.maskCommand, .maskShift]) }.choice.join,
-        .button("Bold", NSImage.touchBarTextBoldTemplateName, width: 50) { Do.key("b", .maskCommand) }.lit { Ticks.on("com.apple.Notes", "b") },
-        .button("Italic", NSImage.touchBarTextItalicTemplateName, width: 50) { Do.key("i", .maskCommand) }.lit { Ticks.on("com.apple.Notes", "i") }.join,
-        .button("Underline", NSImage.touchBarTextUnderlineTemplateName, width: 50) { Do.key("u", .maskCommand) }.lit { Ticks.on("com.apple.Notes", "u") }.join,
+        .button("Bold", NSImage.touchBarTextBoldTemplateName, width: 50) { Do.key("b", .maskCommand) }.lit { Ticks.on("com.apple.Notes", "b") }.peeks(.undoText),
+        .button("Italic", NSImage.touchBarTextItalicTemplateName, width: 50) { Do.key("i", .maskCommand) }.lit { Ticks.on("com.apple.Notes", "i") }.join.peeks(.undoText),
+        .button("Underline", NSImage.touchBarTextUnderlineTemplateName, width: 50) { Do.key("u", .maskCommand) }.lit { Ticks.on("com.apple.Notes", "u") }.join.peeks(.undoText),
     ])
 
     static let calendar = AppBar(name: "Calendar", apps: ["com.apple.iCal"], controls: [

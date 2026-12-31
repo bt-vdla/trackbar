@@ -18,6 +18,7 @@ final class SettingsWindow {
             window = w
             closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
                 Settings.shared.trying = nil
+                Settings.shared.onCall = false
                 if let c = self?.closing { NotificationCenter.default.removeObserver(c) }
                 self?.closing = nil
                 self?.window = nil
@@ -92,7 +93,8 @@ struct SettingsPages: View {
             .toolbar(removing: .sidebarToggle)
         } detail: {
             if let b = s.bars.first(where: { $0.id == at }), let stock = s.stock.first(where: { $0.id == at }) {
-                BarPage(b: b, stock: stock, live: live) { s.page = SettingsWindow.general }.id(at)
+                let call = s.onCall ? s.calls[at] : nil
+                BarPage(b: call ?? b, stock: stock, live: live, call: call != nil) { s.page = SettingsWindow.general }.id(at + (call != nil ? " call" : ""))
             } else if at == SettingsWindow.permissions {
                 PermissionsPage()
             } else if at == SettingsWindow.about {
@@ -107,6 +109,7 @@ struct SettingsPages: View {
         }
         .frame(minWidth: SettingsPages.size.width, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
         // touch your trackpad while you're here and you get the one you're changing
+        .onChange(of: at) { s.onCall = false }
         .onChange(of: at, initial: true) { s.trying = s.bars.contains { $0.id == at } ? at : nil }
     }
 }
@@ -198,6 +201,17 @@ private struct GeneralPage: View {
                     Slider(value: Binding(get: { max(s.push, 40) }, set: { s.push = $0 < 45 ? 0 : $0 }), in: 40...120).accessibilityLabel("Slider Press")
                 }
                 .help("How hard you press to open volume and brightness")
+                row("Next Key") {
+                    HStack(spacing: 14) {
+                        Toggle("Next Key", isOn: $s.next).labelsHidden().toggleStyle(.switch)
+                        if s.next { Button("Forget Habits") { Do.q.async { Habits.forget() } } }
+                    }
+                }
+                .help("One key that guesses what you want next. It learns on your Mac, and nothing leaves it")
+                row("Rewind") {
+                    Toggle("Rewind", isOn: $s.rewind).labelsHidden().toggleStyle(.switch)
+                }
+                .help("Slide back and forth through undo and redo")
                 row("Settings Button") {
                     Toggle("Settings Button", isOn: $s.gear).labelsHidden().toggleStyle(.switch)
                 }
@@ -259,10 +273,10 @@ struct LookPicture: View {
     var size = CGSize(width: 250, height: 104), scale = 0.72
     @State private var m = Model()
     var body: some View {
-        let b = AppBar.everywhere.geared(Settings.shared.gear), h = BarView.tall(glass), x = AppBar.size.width - AppBar.stripWidth
+        let b = AppBar.everywhere.having(next: AppBar.smart, rewind: Settings.shared.rewind).geared(Settings.shared.gear), h = BarView.tall(glass), x = AppBar.size.width - AppBar.stripWidth
         ZStack {
             LinearGradient(colors: [Color(0x3A7BD5), Color(0x8E54C9), Color(0xF08A5D)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            Keys(m: m, bar: b, frames: b.frames(), from: b.mine, to: b.controls.count)
+            Keys(m: m, bar: b, frames: b.frames(), from: b.tail, to: b.controls.count)
                 .offset(x: -x).frame(width: AppBar.stripWidth, height: h, alignment: .topLeading)
                 .padding(BarView.edge)
                 .background { if !glass { RoundedRectangle(cornerRadius: 11, style: .continuous).fill(.black) } }
@@ -278,6 +292,7 @@ struct LookPicture: View {
 // one bar. the real thing on top, everything you could add to it below, and you just drag
 struct BarPage: View {
     let b: AppBar, stock: AppBar, live: Model
+    var call = false                                          // the one for when you're on a call
     var gone: () -> Void = {}
     @State private var draft: [String]?                       // while you're dragging
     @State private var lift: (id: String, at: CGPoint, spare: Bool)?
@@ -308,7 +323,11 @@ struct BarPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
-                bar.padding(.top, 30)
+                if stock.talks {
+                    Picker("Bar", selection: Binding(get: { s.onCall }, set: { s.onCall = $0 })) { Text("Normal").tag(false); Text("On a Call").tag(true) }
+                        .pickerStyle(.segmented).labelsHidden().fixedSize().frame(maxWidth: .infinity).padding(.top, 22)
+                }
+                bar.padding(.top, stock.talks ? 20 : 30)
                 Text(hint).foregroundStyle(.secondary).padding(.top, 14).frame(maxWidth: .infinity)
                 tray.padding(.top, 34)
                 Spacer(minLength: 0)
@@ -341,7 +360,7 @@ struct BarPage: View {
             BarIcon(bar: b, size: 44)
             Text(b.title).font(.system(size: 26, weight: .bold))
             Spacer()
-            if layout.keys != nil { Button("Reset") { change { $0.keys = nil } } }
+            if layout[call: call] != nil { Button("Reset") { change { $0[call: call] = nil } } }
             if s.added.contains(where: { $0.id == b.id }) { Button("Remove") { removing = true } }
             Toggle(b.title, isOn: Binding(get: { !s.off.contains(b.id) }, set: { if $0 { s.off.remove(b.id) } else { s.off.insert(b.id) } }))
                 .labelsHidden().toggleStyle(.switch)
@@ -384,7 +403,7 @@ struct BarPage: View {
         if c.isEmoji || c.own != nil { Button(c.isEmoji ? "Change Emoji…" : "Edit…") { change(c) } }
         if i > 0 { Button("Move Left") { move(c.id, to: i - 1) } }
         if i + 1 < keys.count { Button("Move Right") { move(c.id, to: i + 1) } }
-        Button("Remove") { change { $0.keys = keys.filter { $0 != c.id } } }
+        Button("Remove") { change { $0[call: call] = keys.filter { $0 != c.id } } }
     }
     private func change(_ c: Control) {
         if let k = layout.own.first(where: { $0.id == c.id && $0.emoji == nil }) { editing = k } else if c.isEmoji { picking = c.id }
@@ -394,19 +413,19 @@ struct BarPage: View {
     private func swap(_ id: String?, _ e: Character) {
         let k = OwnKey(e), with = id.map { id in keys.map { $0 == id ? k.id : $0 } } ?? keys + [k.id]
         picking = nil
-        change { $0.own.append(k); $0.keys = with }
+        change { $0.own.append(k); $0[call: call] = with }
     }
     private func move(_ id: String, to i: Int) {
         var k = keys.filter { $0 != id }
         k.insert(id, at: i)
-        change { $0.keys = k }
+        change { $0[call: call] = k }
     }
 
     private var tray: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 7), spacing: 22) {
             ForEach(spare) { c in
                 let ok = lift != nil || fits(keys + [c.id])
-                Button { if lift == nil, ok { change { $0.keys = keys + [c.id] } } } label: { tile(c.name) { Cap(m: m, c: c).accessibilityHidden(true) } }
+                Button { if lift == nil, ok { change { $0[call: call] = keys + [c.id] } } } label: { tile(c.name) { Cap(m: m, c: c).accessibilityHidden(true) } }
                     .buttonStyle(.plain)
                     .disabled(!ok)
                     .opacity(lift?.id == c.id ? 0 : ok ? 1 : 0.35)
@@ -446,7 +465,7 @@ struct BarPage: View {
             }
             .onEnded { _ in
                 guard lift != nil else { return }
-                if let draft, draft != b.controls[..<b.mine].map(\.id) { change { $0.keys = draft } }
+                if let draft, draft != b.controls[..<b.mine].map(\.id) { change { $0[call: call] = draft } }
                 draft = nil
                 // the click that ends a drag isn't a click on whatever's under it
                 DispatchQueue.main.async { lift = nil }
@@ -477,7 +496,8 @@ struct BarPage: View {
     private func change(_ f: (inout Layout) -> Void) {
         var l = layout
         f(&l)
-        l.own.removeAll { $0.emoji != nil && l.keys?.contains($0.id) != true }   // easy to pick again, so don't keep them around
+        let on = (l.keys ?? []) + (l.call ?? [])
+        l.own.removeAll { $0.emoji != nil && !on.contains($0.id) }   // easy to pick again, so don't keep them around
         s.layouts[b.id] = l == Layout() ? nil : l
     }
     private func save(_ k: OwnKey) {
@@ -487,11 +507,11 @@ struct BarPage: View {
             l.own.append(k)
         }
         // straight onto the bar if there's room
-        if isNew, fits(keys + [k.id]) { let with = keys + [k.id]; change { $0.keys = with } }
+        if isNew, fits(keys + [k.id]) { let with = keys + [k.id]; change { $0[call: call] = with } }
         editing = nil
     }
     private func delete(_ k: OwnKey) {
-        change { l in l.own.removeAll { $0.id == k.id }; l.keys?.removeAll { $0 == k.id } }
+        change { l in l.own.removeAll { $0.id == k.id }; l.keys?.removeAll { $0 == k.id }; l.call?.removeAll { $0 == k.id } }
         editing = nil
     }
 }

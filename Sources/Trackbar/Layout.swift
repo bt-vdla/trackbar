@@ -4,6 +4,21 @@ import AppKit
 struct Layout: Codable, Equatable {
     var keys: [String]?          // what's on it, in order
     var own: [OwnKey] = []       // shortcuts you added
+    var call: [String]?          // what's on it while you're on a call in there
+
+    subscript(call side: Bool) -> [String]? {
+        get { side ? call : keys }
+        set { if side { call = newValue } else { keys = newValue } }
+    }
+    // before there were two, the call keys were on there all the time. now they've got their own
+    var split: Layout {
+        guard call == nil, let keys, keys.contains(where: AppBar.callOnly.contains) else { return self }
+        var l = self
+        l.call = keys
+        l.keys = keys.filter { !AppBar.callOnly.contains($0) }
+        if l.keys == [] { l.keys = nil }
+        return l
+    }
 }
 
 // a shortcut you recorded. it's the key you pressed, not the letter, so it works the same on your keyboard
@@ -41,6 +56,15 @@ extension Character {
 struct OwnApp: Codable, Equatable { var id: String, name: String }
 
 extension AppBar {
+    // --- on a call ---
+    static let callOnly: Set<String> = ["Mute Mic", "Camera", "Raise Hand", "Share Screen", "Leave"]
+    // what it comes with for a call. everybody else's stays the same till you change it
+    static let onCall = ["Teams": ["Mute Mic", "Camera", "Raise Hand", "Share Screen", "Leave", "Activity", "Chat", "Calendar"]]
+    // can you be on a call in there? any app you added yourself might be zoom
+    var talks: Bool { !apps.isEmpty && (["Teams", "WhatsApp", "Dia", "Chrome", "Safari", "Arc"].contains(id) || !AppBar.all.contains { $0.id == id }) }
+    // self has to be the one it came with
+    func calling(_ l: Layout, edit: Int = 0) -> AppBar { arranged(Layout(keys: l.call ?? AppBar.onCall[id] ?? l.keys, own: l.own), edit: edit) }
+
     // keys any bar can have
     static let shared: [Control] = everywhere.controls[..<everywhere.mine] + [
         .button("Spotlight", NSImage.touchBarSearchTemplateName) { Do.key(49, .maskCommand) },
