@@ -4,6 +4,8 @@ import AppKit
 struct Reading: Equatable {
     var value = 0.0            // 0...1 for sliders
     var on = false             // swaps in the second icon, or lights the key if there isn't one
+    var lit = false            // on, but it's already showing its second icon for something else
+    var hushed = false         // the volume, while you're muted
     var title = ""
     var by = ""                // artist
     var cover: Cover?
@@ -39,19 +41,23 @@ struct Control: Identifiable {
     var onFill: UInt32?          // and while it's on
     var mode = false             // turns into another key altogether. only the app knows when, so we don't guess
     var joined = false           // same key as the one before, with a seam between
-    var low: String?             // icon at the quiet end of a slider
+    var level = false            // the icon goes up and down with it, like the volume's waves
+    var lights = false           // lights up while it's on, even with a second icon
     var opens: Double?           // looks like a key until you hold it, then it's a slider this wide
-    var oneOf = false            // only one of these is lit at a time
+    var oneOf: String?           // only one of the ones with the same name here is lit at a time
     var flips = false            // opens or closes the whole control strip
     var own: String?             // one you made yourself. two of those can have the same name
     var id: String { own ?? name }
     var drags: Bool { kind != .button }
-    func name(_ r: Reading?) -> String { r?.on == true ? onName ?? name : name }
+    func name(_ r: Reading?) -> String {
+        if level, let r { return r.hushed ? "\(name) Muted" : "\(name) \(Int((r.value * 100).rounded()))%" }
+        return r?.on == true ? onName ?? name : name
+    }
     func word(_ r: Reading?) -> String? { r?.on == true && onIcon == nil ? onName ?? word : word }
     func fill(_ r: Reading?) -> UInt32? { r?.on == true ? onFill ?? fill : fill }
     var isEmoji: Bool { word?.count == 1 && word?.first?.isEmoji == true }
     // room either side of a slider's line. the finger uses it too, so the knob keeps up with you
-    var ends: (left: Double, right: Double) { kind == .song ? (204, 76) : (44, low == nil ? 22 : 44) }
+    var ends: (left: Double, right: Double) { kind == .song ? (204, 76) : (44, 22) }
     // the wide ones can give up some room for other keys
     var least: Double {
         switch kind {
@@ -84,7 +90,8 @@ struct Control: Identifiable {
     static func wide(_ word: String) -> Double { (word as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 15)]).width.rounded(.up) + 24 }
     func with(_ change: (inout Control) -> Void) -> Control { var c = self; change(&c); return c }
     var join: Control { with { $0.joined = true } }
-    var choice: Control { with { $0.oneOf = true } }
+    var choice: Control { choice("") }
+    func choice(_ group: String) -> Control { with { $0.oneOf = group } }
 }
 
 // one bar for one app (or a few), with the control strip on the end like the real thing
@@ -148,7 +155,7 @@ struct AppBar: Identifiable {
             guard let f = p.1 else { return AppBar.gone }
             // the little arrow's too thin to land on, so it gets the space next to it as well
             let extra = i == mine && open == nil && p.0.flips ? AppBar.stripGap - 2 : 0
-            return Hand.Zone(range: (f.x - extra) / w ... (f.x + f.width) / w, drags: p.0.drags)
+            return Hand.Zone(range: (f.x - extra) / w ... (f.x + f.width) / w, drags: p.0.drags, firm: p.0.opens != nil && open == nil)
         }
     }
 

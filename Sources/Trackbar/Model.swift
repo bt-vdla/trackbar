@@ -60,7 +60,7 @@ import Observation
         if visible { refresh() }
     }
 
-    func handle(_ e: Strip.Event, _ t: Double) {
+    func handle(_ e: Strip.Event, _ t: Double, force: Double? = nil) {
         heard = now()
         switch e {
         case .down(let nx):
@@ -75,7 +75,8 @@ import Observation
             run(hand.down(nx, t, shown: visible, zones))
         case .move(let nx):
             if nx != x { x = nx }
-            run(hand.move(nx, t, zones))
+            let need = Settings.shared.push
+            run(hand.move(nx, t, push: need > 0 ? force.map { $0 >= need } : nil, zones))
         case .up: run(hand.up(t, cancelled: false, zones))
         case .cancel:
             drop(cancel: true)
@@ -110,15 +111,16 @@ import Observation
                 if c.flips { put(bar.id == AppBar.more.id ? home : .more); continue }
                 let saw = readings[c.id]?.on ?? false
                 // flip now, the refresh corrects it
-                if c.oneOf { for o in bar.controls where o.oneOf { readings[o.id, default: Reading()].on = o.id == c.id } }
-                else if c.read != nil, !c.mode { readings[c.id, default: Reading()].on.toggle() }
+                if c.oneOf != nil { for o in bar.controls where o.oneOf == c.oneOf { readings[o.id, default: Reading()].on = o.id == c.id } }
+                else if c.read != nil, !c.mode, !c.level { readings[c.id, default: Reading()].on.toggle() }
+                if c.id == "Mute" { readings["Volume", default: Reading()].hushed = !saw }   // it's got the same news
                 // it said end show, but the show's already over? then don't start another one
                 act(i) {
                     if c.id == AppBar.mic.id { Call.muted = !saw; return }   // what the key said, even if something's changed since
                     if c.mode, let r = c.read?(), r.on != saw { return }
                     c.run()
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.refresh() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + (c.level ? 0.05 : 0.35)) { [weak self] in self?.refresh() }
             case .grab(let i): grab(i)
             case .drag(let i, let dx): drag(i, dx)
             case .drop: drop(cancel: false)
@@ -306,6 +308,7 @@ import Observation
         case .slider(let n):
             slide(to: spun + dx / w, notches: n)
             r.value = spun
+            if c.id == "Volume" { r.hushed = false; readings["Mute", default: Reading()].on = spun < 0.005 }   // sliding it unmutes you
             send(c, spun)
         case .song:
             guard r.seconds > 0 else { return }

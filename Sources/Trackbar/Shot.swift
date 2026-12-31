@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Trackbar --shot out.png [dia|finder|music|control strip|volume|any other bar's name|hello|apps|look|allow|try|yours|setup|move|error|settings [at Dia]|film] [dark]
+// Trackbar --shot out.png [dia|finder|music|control strip|volume|any other bar's name|hello|apps|look|allow|try|yours|move|error|settings [at Dia|Permissions|About]|film] [dark]
 // poses the real views in a real window, since glass only renders on screen
 enum Shot {
     @MainActor static func run(_ path: String, _ name: String) -> Never {
@@ -15,10 +15,19 @@ enum Shot {
         let of = CommandLine.arguments.firstIndex(of: "at").map { CommandLine.arguments[$0 + 1] } ?? name
         var bar = name == "more" ? .more : AppBar.all.first { $0.name.lowercased() == of.lowercased() } ?? .everywhere
         if ["settings", "try", "yours"].contains(name) { Settings.shared.ready = true }
+        let some: [String: Permissions.State] = ["com.apple.finder": .on, "company.thebrowser.dia": .on, "com.microsoft.Word": .ask, "com.microsoft.Powerpoint": .off]
+        Permissions.shared.pose(CommandLine.arguments.contains("allowed") ? Dictionary(uniqueKeysWithValues: Permissions.shared.apps.map { ($0.apps[0], .on) }) : some, access: CommandLine.arguments.contains("allowed"))
         func at(_ c: String) -> Int? { bar.controls.firstIndex { $0.name == c } }
         var r = Shot.sample
         if name == "everywhere" { r["Play or Pause"] = CommandLine.arguments.contains("song") ? song(0.38) : Reading() }
         let sites = r["Tabs"]!.sites.map { "https://\($0)/" }, has = CommandLine.arguments.contains
+        // vol 0.3, bright 0.1, silent = the strip at that level. lit = every key that can be on, is
+        func level(_ c: String) -> Double? { CommandLine.arguments.firstIndex(of: c).flatMap { Double(CommandLine.arguments[$0 + 1]) } }
+        if let v = level("vol") { r["Volume"] = Reading(value: v); r["Mute"] = Reading(on: v == 0) }
+        if let b = level("bright") { r["Brightness"] = Reading(value: b) }
+        if has("silent") { r["Volume"]?.hushed = true; r["Mute"] = Reading(on: true) }
+        for k in ["Louder", "Quieter"] { r[k] = r["Volume"] }; for k in ["Brighter", "Dimmer"] { r[k] = r["Brightness"] }
+        if has("lit") { for c in bar.controls where c.lights || c.read != nil && c.kind == .button && !c.level && !c.mode { r[c.name] = Reading(on: true) } }
         if has("icons") { r["Tabs"]?.icons = SiteIcon.find(sites, in: "Dia/User Data") }
         if has("many"), let t = r["Tabs"] { r["Tabs"] = Reading(items: t.items + t.items, sites: t.sites + t.sites, icons: t.icons + t.icons, index: 2) }   // for people with a lot of tabs
         if has("presenting") { for c in bar.controls where c.onName != nil { r[c.name] = Reading(on: true) } }
@@ -56,7 +65,6 @@ enum Shot {
             }
             switch name {
             case _ where page != nil: WelcomeView(w: hi)
-            case "setup": SetupView(need: .access).background(.background, in: .rect(cornerRadius: 20))
             case "move": SetupView(need: .move).background(.background, in: .rect(cornerRadius: 20))
             case "error": SetupView(need: .trackpad).background(.background, in: .rect(cornerRadius: 20))
             case "film": VStack { PadView(m: m); BarView(m: m, look: glass).padding(.bottom, 30) }
@@ -74,7 +82,7 @@ enum Shot {
         }
 
         if name == "settings" {
-            let w = SettingsWindow(film: Film(m), live: m, help: {}).make(at: AppBar.all.first { $0.name == of }?.id ?? SettingsWindow.general)
+            let w = SettingsWindow(film: Film(m), live: m, help: {}).make(at: AppBar.all.first { $0.name == of }?.id ?? ([SettingsWindow.permissions, SettingsWindow.about].contains(of) ? of : SettingsWindow.general))
             w.orderFrontRegardless()
             // drag x y x y, to see a key move. only our own window hears about it
             let a = CommandLine.arguments

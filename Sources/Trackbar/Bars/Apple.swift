@@ -15,7 +15,7 @@ extension AppBar {
     ])
     private static func view(_ name: String, _ icon: String, _ script: String, _ key: Character) -> Control {
         .button(name, icon, width: 52, isOn: {
-            Do.script("tell application id \"com.apple.finder\" to return (current view of front Finder window) is \(script)", keep: true).0?.booleanValue ?? false
+            Do.script("com.apple.finder", "tell application id \"com.apple.finder\" to return (current view of front Finder window) is \(script)", keep: true).0?.booleanValue ?? false
         }) { Do.key(key, .maskCommand) }.choice
     }
 
@@ -38,27 +38,27 @@ extension AppBar {
 
     static let notes = AppBar(name: "Notes", apps: ["com.apple.Notes"], controls: [
         .button("New Note", NSImage.touchBarComposeTemplateName) { Do.key("n", .maskCommand) },
-        .button("Checklist", "checklist") { Do.key("l", [.maskCommand, .maskShift]) },
-        .word("Title", "Title", width: 64) { Do.key("t", [.maskCommand, .maskShift]) },
-        .word("Heading", "Heading", width: 84) { Do.key("h", [.maskCommand, .maskShift]) }.join,
-        .word("Body", "Body", width: 64) { Do.key("b", [.maskCommand, .maskShift]) }.join,
-        .button("Bold", NSImage.touchBarTextBoldTemplateName, width: 50) { Do.key("b", .maskCommand) },
-        .button("Italic", NSImage.touchBarTextItalicTemplateName, width: 50) { Do.key("i", .maskCommand) }.join,
-        .button("Underline", NSImage.touchBarTextUnderlineTemplateName, width: 50) { Do.key("u", .maskCommand) }.join,
+        .button("Checklist", "checklist") { Do.key("l", [.maskCommand, .maskShift]) }.lit { Ticks.on("com.apple.Notes", "l", [.maskCommand, .maskShift]) },
+        .word("Title", "Title", width: 64) { Do.key("t", [.maskCommand, .maskShift]) }.lit { Ticks.on("com.apple.Notes", "t", [.maskCommand, .maskShift]) }.choice,
+        .word("Heading", "Heading", width: 84) { Do.key("h", [.maskCommand, .maskShift]) }.lit { Ticks.on("com.apple.Notes", "h", [.maskCommand, .maskShift]) }.choice.join,
+        .word("Body", "Body", width: 64) { Do.key("b", [.maskCommand, .maskShift]) }.lit { Ticks.on("com.apple.Notes", "b", [.maskCommand, .maskShift]) }.choice.join,
+        .button("Bold", NSImage.touchBarTextBoldTemplateName, width: 50) { Do.key("b", .maskCommand) }.lit { Ticks.on("com.apple.Notes", "b") },
+        .button("Italic", NSImage.touchBarTextItalicTemplateName, width: 50) { Do.key("i", .maskCommand) }.lit { Ticks.on("com.apple.Notes", "i") }.join,
+        .button("Underline", NSImage.touchBarTextUnderlineTemplateName, width: 50) { Do.key("u", .maskCommand) }.lit { Ticks.on("com.apple.Notes", "u") }.join,
     ])
 
     static let calendar = AppBar(name: "Calendar", apps: ["com.apple.iCal"], controls: [
         .word("Today", "Today") { Do.key("t", .maskCommand) },
-        .word("Day", "Day", width: 58) { Do.key("1", .maskCommand) },
-        .word("Week", "Week", width: 64) { Do.key("2", .maskCommand) }.join,
-        .word("Month", "Month", width: 68) { Do.key("3", .maskCommand) }.join,
-        .word("Year", "Year", width: 58) { Do.key("4", .maskCommand) }.join,
+        .word("Day", "Day", width: 58) { Do.key("1", .maskCommand) }.lit { Ticks.on("com.apple.iCal", "1") }.choice,
+        .word("Week", "Week", width: 64) { Do.key("2", .maskCommand) }.lit { Ticks.on("com.apple.iCal", "2") }.choice.join,
+        .word("Month", "Month", width: 68) { Do.key("3", .maskCommand) }.lit { Ticks.on("com.apple.iCal", "3") }.choice.join,
+        .word("Year", "Year", width: 58) { Do.key("4", .maskCommand) }.lit { Ticks.on("com.apple.iCal", "4") }.choice.join,
         .jog("Time", "calendar", every: 0.04, width: 220) { Do.key($0 > 0 ? 124 : 123, .maskCommand) },
         .button("New Event", NSImage.touchBarAddTemplateName, width: 52) { Do.key("n", .maskCommand) },
     ])
 
     static let photos = AppBar(name: "Photos", apps: ["com.apple.Photos"], controls: [
-        .button("Favorite", "heart", width: 56) { Do.key(".") },
+        .button("Favorite", "heart", width: 56) { Do.key(".") }.lit("heart.fill") { ["Unfavo", "Remove from Favo"].contains { Ticks.says($0, "com.apple.Photos", ".", []) } },
         .jog("Photos", "photo.on.rectangle", every: 0.03, width: 340) { Do.key($0 > 0 ? 124 : 123) },
         .button("Rotate", NSImage.touchBarRotateLeftTemplateName, width: 56) { Do.key("r", .maskCommand) },
         .button("Enhance", "wand.and.sparkles", width: 56) { Do.key("e", .maskCommand) },

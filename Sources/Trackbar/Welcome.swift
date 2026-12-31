@@ -1,6 +1,6 @@
 import SwiftUI
 
-// the first thing you see. a short tour that plays by itself until it needs you, then the one switch, try it for real, and how to change it
+// the first thing you see. a short tour that plays by itself until it needs you, then everything macOS wants a yes for, try it for real, and how to change it
 @Observable final class Welcome {
     enum Step: Int, CaseIterable { case hello, apps, look, access, play, yours }
     private(set) var step = Step.hello
@@ -47,7 +47,7 @@ import SwiftUI
             closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in self?.closed() }
         }
         hovering = false
-        steps = Step.allCases.filter { $0 != .access || s == .access || !Settings.shared.ready }   // already on, so nothing to ask
+        steps = Step.allCases.filter { $0 != .access || s == .access || !Settings.shared.ready || !Permissions.shared.done }   // all on, so nothing to ask
         go(s)
         let calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || NSWorkspace.shared.isVoiceOverEnabled
         playing = s == .hello && !calm
@@ -92,8 +92,9 @@ import SwiftUI
     // the switch just went on
     func allowed() {
         guard isOpen else { return }
-        if step == .access { go(.play); front() }
-        steps.removeAll { $0 == .access }   // nothing to ask anymore
+        guard step == .access else { return }
+        if Permissions.shared.waiting.isEmpty { go(.play) }   // there might be apps left to allow
+        front()
     }
 
     func go(_ s: Step) {
@@ -252,7 +253,11 @@ struct WelcomeView: View {
                 }
             }
         case .look: HStack(spacing: 20) { look("Touch Bar", false); look("Glass", true) }.frame(height: WelcomeView.card.height)
-        case .access: card { Switch() }
+        case .access:
+            card {
+                PermissionsList().padding(20).frame(width: 600)
+                    .background(Color(nsColor: .windowBackgroundColor).opacity(0.85), in: .rect(cornerRadius: 20))
+            }
         case .play:
             card {
                 HStack(spacing: 44) {
@@ -327,7 +332,11 @@ struct WelcomeView: View {
             if w.step != w.steps.first { Button("Back") { w.turn(-1) }.buttonStyle(Pill()) }
             Spacer()
             switch w.step {
-            case .access: big("Open Settings") { w.playing = false; SetupView.openAccess() }
+            case .access where !Permissions.shared.done:
+                HStack(spacing: 12) {
+                    if w.can(.play) { Button("Skip") { w.turn(1) }.buttonStyle(Pill()) }
+                    big("Allow All") { w.playing = false; Permissions.shared.allowAll() }.disabled(Permissions.shared.busy)
+                }
             case .play where !w.lifted: Button("Skip") { w.turn(1) }.buttonStyle(Pill())
             case .yours: big("Done") { w.close() }
             default: big("Continue") { w.turn(1) }
@@ -359,7 +368,7 @@ extension Welcome {
         case .hello: "Your trackpad has a touch bar now"
         case .apps: "It knows what app you're in"
         case .look: "Pick a look"
-        case .access: "One switch and you're in"
+        case .access: "Allow everything in one go"
         case .play: lifted ? "You've got it" : "Now you try"
         case .yours: "Make it yours"
         }
@@ -370,7 +379,7 @@ extension Welcome {
         case .hello: "Slide along the \(edge) edge and feel a tick for every button. Its name shows up right above it, so there are no icons to learn."
         case .apps: "Tabs in your browser, chats in WhatsApp, replies in Outlook. Apps without a bar of their own get your music and Mission Control."
         case .look: "The black one from the old MacBook Pro, or Liquid Glass that goes light and dark with your Mac. You can switch whenever you like."
-        case .access: "macOS calls it Accessibility. It's how Trackbar keeps your cursor still while you slide. Nothing you do gets recorded or sent anywhere."
+        case .access: "macOS asks about each app, then you switch on Accessibility yourself. Closed apps open in the background for a moment. Nothing you do gets recorded or sent anywhere."
         case .play: lifted ? "Tap to press a button. Rest on a slider for a moment, then slide to change it."
                            : "Use the \(edge) edge of your trackpad. Watch the bottom of your screen."
         case .yours: "Open Trackbar from your apps whenever you want to change something. There's a page for every app, so you can move keys around or add your own."
@@ -481,32 +490,6 @@ private struct AppName: View {
         }
         .animation(calm ? nil : .smooth(duration: 0.4), value: bar.id)
         .accessibilityHidden(true)
-    }
-}
-
-// what you're looking for in System Settings
-private struct Switch: View {
-    @State private var on = false
-    @Environment(\.accessibilityReduceMotion) private var calm
-    var body: some View {
-        HStack(spacing: 14) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 44, height: 44)
-            Text("Trackbar").font(.system(size: 17, weight: .semibold))
-            Spacer()
-            Toggle("Trackbar", isOn: .constant(on)).labelsHidden().toggleStyle(.switch).controlSize(.large)
-        }
-        .padding(.horizontal, 20)
-        .frame(width: 340, height: 76)
-        .background(Color(nsColor: .windowBackgroundColor).opacity(0.85), in: .rect(cornerRadius: 20))
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .task {
-            if calm { on = true; return }
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(on ? 2 : 1))
-                withAnimation { on.toggle() }
-            }
-        }
     }
 }
 

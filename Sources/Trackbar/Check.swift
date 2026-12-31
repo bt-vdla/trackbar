@@ -131,14 +131,14 @@ enum Check {
         var m = Model(); m.pose(e, ["Volume": Reading(value: 0.5)], x: 0, hover: nil, grabbed: nil)
         m.visible = true
         let mid = (shut[vol].range.lowerBound + shut[vol].range.upperBound) / 2
-        m.handle(.down(mid), 10)
+        m.handle(.down(mid), 10); m.handle(.move(mid), 10.05); m.handle(.move(mid), 10.3)
         expect(m.opened == vol && m.grabbed == vol, "touching volume opens it")
-        m.handle(.move(mid + 0.05), 10.1)
-        let line = (AppBar.stripWidth - 88) / AppBar.size.width
+        m.handle(.move(mid + 0.05), 10.35)
+        let line = (AppBar.stripWidth - 66) / AppBar.size.width
         expect(abs(m.readings["Volume"]!.value - (0.5 + 0.05 / line)) < 0.001, "and the knob goes as far as your finger")
-        m.handle(.up, 10.2)
+        m.handle(.up, 10.4)
         expect(m.opened == vol && m.grabbed == nil, "it stays open when you lift")
-        m.handle(.down(0.3), 10.3)
+        m.handle(.down(0.3), 10.5)
         expect(m.opened == nil, "until you go somewhere else")
         m.handle(.up, 10.6)
         let arrow = shut[e.mine].range.lowerBound + 0.005
@@ -242,8 +242,8 @@ enum Check {
             let tidy = zip(zs, zs.dropFirst()).allSatisfy { $0.range.upperBound < $1.range.lowerBound } && zs[0].range.lowerBound >= 0 && zs.last!.range.upperBound <= 1.000001
             let min = zs.map { $0.width * AppBar.size.width }.min()!, app = b.zones()[b.mine - 1].range.upperBound * AppBar.size.width
             expect(tidy && min >= 28 && (b.mine == b.controls.count || app <= 684) && Set(b.controls.map(\.id)).count == b.controls.count, "\(b.name) bar fits, smallest control \(Int(min)) pt")
-            let icons = b.controls.flatMap { [$0.word == nil ? $0.icon : nil, $0.onIcon, $0.low].compactMap { $0 } }
-            let missing = icons.filter { !["sun", "sun.small"].contains($0) && NSImage(named: $0) == nil && NSImage(systemSymbolName: $0, accessibilityDescription: nil) == nil }
+            let icons = b.controls.flatMap { [$0.word == nil ? $0.icon : nil, $0.onIcon].compactMap { $0 } }
+            let missing = icons.filter { !["sun", "sun.small", "sun.full", "volume"].contains($0) && NSImage(named: $0) == nil && NSImage(systemSymbolName: $0, accessibilityDescription: nil) == nil }
             expect(missing.isEmpty, "\(b.name) bar has all its icons \(missing)")
         }
         // --- your own versions of them ---
@@ -282,9 +282,53 @@ enum Check {
         expect((try? JSONDecoder().decode([String: Layout].self, from: JSONEncoder().encode(kept))) == kept, "and it's still there next time")
         for b in AppBar.all {
             expect((b.controls[..<b.mine] + b.extras).allSatisfy { c in b.pool().contains { $0.id == c.id } }, "\(b.name) can show all its keys")
-            let p = b.pool(), bad = p.flatMap { [$0.word == nil ? $0.icon : nil, $0.onIcon].compactMap { $0 } }.filter { NSImage(named: $0) == nil && NSImage(systemSymbolName: $0, accessibilityDescription: nil) == nil }
+            let p = b.pool(), bad = p.flatMap { [$0.word == nil ? $0.icon : nil, $0.onIcon].compactMap { $0 } }.filter { !["sun", "sun.small", "sun.full", "volume"].contains($0) && NSImage(named: $0) == nil && NSImage(systemSymbolName: $0, accessibilityDescription: nil) == nil }
             if !bad.isEmpty || Set(p.map(\.id)).count != p.count { expect(false, "\(b.name) has spare keys with no icon, or the same one twice \(bad)") }
         }
+        // --- icons keep up ---
+        expect([0, 0.004, 0.1, 0.5, 0.9].map { Glyph.speaker(($0, false)) } == ["speaker.slash.fill", "speaker.slash.fill", "speaker.wave.1.fill", "speaker.wave.2.fill", "speaker.wave.3.fill"]
+               && Glyph.speaker((0.9, true)) == "speaker.slash.fill", "the speaker has as many waves as it's loud, and none when it's muted")
+        do {
+            let m = Model(), b = AppBar.everywhere, v = b.controls.firstIndex { $0.id == "Volume" }!, k = b.controls.firstIndex { $0.id == "Mute" }!, z = b.zones()
+            m.pose(b, ["Volume": Reading(value: 0.5)], x: 0, hover: nil, grabbed: nil); m.visible = true
+            m.handle(.down(z[k].range.lowerBound + 0.01), 1); m.handle(.up, 1.05)
+            expect(m.readings["Mute"]?.on == true && m.readings["Volume"]?.hushed == true, "muting shows on both keys right away")
+            m.handle(.down(z[k].range.lowerBound + 0.01), 2); m.handle(.up, 2.05)
+            expect(m.readings["Mute"]?.on == false && m.readings["Volume"]?.hushed == false, "and so does unmuting")
+            m.pose(b, ["Volume": Reading(value: 0.5, hushed: true), "Mute": Reading(on: true)], x: 0.9, hover: v, grabbed: v); m.visible = true
+            m.handle(.down(0.97), 5)
+            for i in 0...40 { m.handle(.move(0.97 - Double(i) * 0.002), 5.1 + Double(i) * 0.03) }
+            expect(m.grabbed == v && m.readings["Volume"]?.hushed == false && m.readings["Mute"]?.on == false, "sliding the volume unmutes it")
+            for i in 0...60 { m.handle(.move(0.89 - Double(i) * 0.008), 7 + Double(i) * 0.03) }
+            expect(m.readings["Volume"]?.value == 0 && m.readings["Mute"]?.on == true, "all the way down counts as muted")
+        }
+        // --- pressing a bit harder ---
+        do {
+            let b = AppBar.everywhere, v = b.controls.firstIndex { $0.id == "Volume" }!, z = b.zones(), x = (z[v].range.lowerBound + z[v].range.upperBound) / 2
+            func rest(_ push: Bool?, _ upTo: Double = 1) -> Int? {
+                var h = Hand(); _ = h.down(x, 0, shown: true, z)
+                for t in stride(from: 0.01, through: upTo, by: 0.01) { _ = h.move(x, t, push: push, z) }
+                return h.grabbed
+            }
+            expect(rest(false) == nil, "resting on volume doesn't open it")
+            expect(rest(true) == v && rest(true, 0.04) == nil, "pressing a bit harder does, once you've stopped")
+            expect(rest(nil) == v, "a trackpad that can't tell goes by resting")
+            var h = Hand(); _ = h.down(x, 0, shown: true, z)
+            expect(h.press(z) == [.grab(v)], "and a click always works")
+            h = Hand(); _ = h.down(0.7, 0, shown: true, z)
+            var grabbed = false
+            for i in 1...60 { if h.move(0.7 + Double(i) * 0.005, Double(i) * 0.0083, push: true, z).contains(where: { if case .grab = $0 { true } else { false } }) { grabbed = true } }
+            expect(!grabbed, "sliding across them with a heavy hand doesn't")
+            let w = b.zones(open: v); h = Hand()
+            expect(h.down(0.8, 0, shown: true, w).contains(.grab(v)), "once it's open you just touch it")
+        }
+        let deaf = (AppBar.all + [.more]).flatMap { b in b.controls.filter { $0.level && $0.read == nil }.map { "\(b.name) \($0.name)" } }
+        expect(deaf.isEmpty, "every icon that follows a level can hear it \(deaf)")
+        expect([.maskCommand, [.maskCommand, .maskShift], [.maskCommand, .maskAlternate], .maskControl].map(Ticks.mods) == [0, 1, 2, 12], "we write shortcuts down the way menus do")
+        let mic = { Buttons.state($0, on: ["Unmute mic", "Unmute"], off: ["Mute mic", "Mute"]) }
+        expect(mic("Unmute mic (⌘⇧M)") == true && mic("Mute mic") == false && mic("Muted chats") == nil && mic("Leave") == nil, "we can tell muted from not by the button")
+        expect(Buttons.starts("Chat 3 unread", "Chat") && !Buttons.starts("Chatty", "Chat"), "a number after the name doesn't throw it off")
+        expect(["$#,##0.00", "0%", "#,##0.00", "d-mmm-yy", "General"].map(AppBar.kind) == [.currency, .percent, .number, .date, .other], "we can tell money from percent")
         // one tap on leave only asks. hanging up takes the second one, and we're not doing that here
         let leave = AppBar.teams.controls.first { $0.name == "Leave" }!
         expect(leave.read!().on == false, "leave starts out calm")
@@ -337,7 +381,8 @@ enum Check {
             }
             expect(true, "tap the same key again as a call comes in, and it's still that key")
             let v = w.controls.firstIndex { $0.id == "Volume" }!
-            c.handle(.down(w.zones()[v].range.lowerBound + 0.01), 30); c.handle(.up, 30.1); c.call(true, muted: true)
+            let vx = w.zones()[v].range.lowerBound + 0.01
+            c.handle(.down(vx), 30); c.handle(.move(vx), 30.02); c.handle(.move(vx), 30.1, force: 150); c.handle(.up, 30.2); c.call(true, muted: true)
             expect(c.opened == v && c.zones.map(\.range) == ringing.zones(open: v).map(\.range) && c.readings[AppBar.mic.id]?.on == true, "a slider you left open stays open when someone calls")
         }
         // reads the app's own dictionary, doesn't talk to it
@@ -347,6 +392,11 @@ enum Check {
             expect(NSAppleScript(source: src)!.compileAndReturnError(&err), "\(name) understands us \(err?[NSAppleScript.errorMessage] ?? "")")
         }
         expect(AppBar.for("com.spotify.client", off: [])?.id == "Spotify" && AppBar.for("x.y", off: [])?.id == "Everywhere" && AppBar.for("com.spotify.client", off: ["Spotify"]) == nil, "right bar for the app")
+        // a script never gets to be the one asking, it'd give up and take the question with it
+        expect(Permissions.state(noErr) == .on && Permissions.state(-1743) == .off && Permissions.state(-1744) == .ask && Permissions.state(-600) == .closed, "we know a yes from a no from not asked yet")
+        expect(Do.script("com.example.nope", "return 1").0 == nil, "no yes, no script")
+        let listed = Set(Permissions.bars.map(\.name))
+        expect(AppBar.asked.allSatisfy { listed.contains($0.0) }, "every app we ask things is on the permissions page")
         // the welcome turns its own pages until it needs you
         let hi = Welcome(Model())
         hi.fake.visible = true; hi.go(.apps); RunLoop.main.run(until: Date() + 0.05)

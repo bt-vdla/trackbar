@@ -24,7 +24,7 @@ extension AppBar {
             .button("Search", NSImage.touchBarSearchTemplateName, width: 48) { Do.key("l", .maskCommand) },
             .picker("Tabs", get: {
                 guard Do.running(app) else { return Reading(title: "No tabs open") }   // or asking opens it again
-                let (r, denied) = Do.script(tabs, keep: true)
+                let (r, denied) = Do.script(app, tabs, keep: true)
                 guard let r, let list = r.atIndex(2), list.numberOfItems > 0 else { return Reading(title: denied ? Do.needsOK : "No tabs open") }
                 func all(_ i: Int) -> [String] { (1...list.numberOfItems).map { r.atIndex(i)?.atIndex($0)?.stringValue ?? "" } }
                 let items = all(2)
@@ -38,7 +38,7 @@ extension AppBar {
                 let id = r.ids.indices.contains(r.index) ? r.ids[r.index] : ""
                 let plain = !id.isEmpty && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
                 let how = goID.flatMap { plain ? String(format: $0, id) : nil } ?? String(format: go, r.index + 1)
-                _ = Do.script("tell application id \"\(app)\" to " + how)
+                _ = Do.script(app, "tell application id \"\(app)\" to " + how)
             }),
             .button("New Tab", NSImage.touchBarAddTemplateName, width: 48) { Do.key("t", .maskCommand) },
         ] + extra)

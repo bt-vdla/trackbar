@@ -7,6 +7,7 @@ import SwiftUI
     var strip: Double { didSet { d.set(strip, forKey: "strip"); apply() } }         // share of the pad
     var bottom: Bool { didSet { d.set(bottom, forKey: "bottom"); apply() } }          // which edge
     var strength: Double { didSet { d.set(strength, forKey: "strength"); apply() } }
+    var push: Double { didSet { d.set(push, forKey: "push") } }                      // how hard you press to get volume and brightness. 0 = just rest
     var stay: Double { didSet { d.set(stay, forKey: "stay") } }                      // seconds it's up after you let go
     var glass: Bool { didSet { d.set(glass, forKey: "glass") } }
     var gear: Bool { didSet { d.set(gear, forKey: "gear"); arrange() } }            // settings on the end of the bar
@@ -16,15 +17,17 @@ import SwiftUI
     var welcomed: Bool { didSet { d.set(welcomed, forKey: "welcomed") } }
     var ready = false          // Accessibility is on and the strip is live
     private(set) var bars: [AppBar] = AppBar.all   // with your changes. the default one's first
+    var page = SettingsWindow.general   // the one the window's on
     @ObservationIgnored private var edits = 0
     @ObservationIgnored var trying: String? { didSet { if trying != oldValue { changed() } } }   // the bar you're changing, so you can feel it out while you do
     @ObservationIgnored var changed: () -> Void = {}
     @ObservationIgnored var open: () -> Void = {}
 
     private init() {
-        d.register(defaults: ["strip": 0.18, "strength": 0.7, "stay": 1.0])
+        d.register(defaults: ["strip": 0.18, "strength": 0.7, "push": 75.0, "stay": 1.0])
         strip = d.double(forKey: "strip")
         strength = d.double(forKey: "strength")
+        push = d.double(forKey: "push")
         stay = min(max(d.double(forKey: "stay"), Settings.stays.lowerBound), Settings.stays.upperBound)
         glass = d.bool(forKey: "glass")
         gear = d.bool(forKey: "gear")

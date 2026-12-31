@@ -11,7 +11,10 @@ for _ in $(seq 30); do pgrep -x Trackbar > /dev/null || break; sleep 0.1; done  
 if [ "$new" != "$(cat .build/built 2>/dev/null)" ] || [ ! -d "$app" ]; then
   tools/bundle.sh .build/release/Trackbar "$app"
   # a new build makes the old Accessibility switch stop counting, even though it still looks on. clear it so you get a fresh one
+  if [ ! -f .sign ]; then
   tccutil reset Accessibility com.nithinaru.trackbar > /dev/null 2>&1 || true
+  tccutil reset AppleEvents com.nithinaru.trackbar > /dev/null 2>&1 || true
+  fi
   echo "$new" > .build/built
 fi
 open "$app"

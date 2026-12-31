@@ -167,13 +167,15 @@ struct KeyView: View {
 
     private var r: Reading { c.read == nil ? Reading() : m.readings[c.id] ?? Reading() }   // names repeat between bars
     private var isKey: Bool { !c.drags || (c.opens != nil && !open) }
-    private var selected: Bool { r.on && c.onIcon == nil && isKey }
+    private var selected: Bool { (r.on && (c.onIcon == nil || c.lights) || r.lit) && isKey }
+    private var bright: Bool { selected && fill == nil }   // a light key with a dark icon, so you can tell with your finger on it too
+    private var level: Glyph.Level? { c.level ? m.readings[c.id].map { ($0.value, $0.hushed) } ?? (1, false) : nil }
     private var fill: UInt32? { c.fill(r) }
 
     var body: some View {
         ZStack {
             if glass { shine } else { back }
-            face.foregroundStyle(glass && fill == nil ? ink : .white)
+            face.foregroundStyle(bright ? (glass ? Color(nsColor: .windowBackgroundColor) : .black) : glass && fill == nil ? ink : .white)
         }
         // you're looking at the screen, not your hand, so the one you've got steps forward
         .scaleEffect(on && isKey && !calm ? 1.14 : 1)
@@ -185,24 +187,24 @@ struct KeyView: View {
 
     // on glass the key you're on just gets brighter
     private var shine: some View {
-        Capsule().fill((fill == nil ? Color.primary : .white).opacity(on && isKey ? 0.26 : selected ? 0.2 : 0))
+        Capsule().fill((fill == nil ? Color.primary : .white).opacity(bright ? 0.85 : on && isKey ? 0.26 : selected ? 0.2 : 0))
             .background { if r.on, let f = c.onFill { Capsule().fill(Color(f)) } }   // it shares its glass with the ones next to it
             .padding(3)
     }
 
     private var back: some View {
         let l = first || on ? 5.5 : 0, t = last || on ? 5.5 : 0
-        let color = on && isKey || selected ? fill.map { Color($0) } ?? .lit : on || held ? .held : Color(fill ?? 0x444444)
+        let color = bright ? Color(on ? 0xFFFFFF : 0xDEDEDE) : on && isKey || selected ? fill.map { Color($0) } ?? .lit : on || held ? .held : Color(fill ?? 0x444444)
         return UnevenRoundedRectangle(topLeadingRadius: l, bottomLeadingRadius: l, bottomTrailingRadius: t, topTrailingRadius: t, style: .continuous)
             .fill(color)
-            .overlay { if on, isKey, fill != nil || selected || calm { RoundedRectangle(cornerRadius: 5.5, style: .continuous).fill(.white.opacity(0.25)) } }
+            .overlay { if on, isKey, !bright, fill != nil || calm { RoundedRectangle(cornerRadius: 5.5, style: .continuous).fill(.white.opacity(0.25)) } }
             .background(alignment: .leading) { if !first, !on { Rectangle().fill(Color.seam).frame(width: AppBar.seam + 1).offset(x: -AppBar.seam) } }
     }
 
     @ViewBuilder private var face: some View {
         switch c.kind {
         case .button: button
-        case .slider: if isKey { Glyph(name: c.icon) } else { slider }
+        case .slider: if isKey { Glyph(name: c.icon, level: level) } else { slider }
         case .song: song
         case .jog: jog
         case .picker: picker
@@ -214,7 +216,7 @@ struct KeyView: View {
         else {
             HStack(spacing: 7) {
                 if let k = r.cover { Art(cover: k, size: 20) }
-                Glyph(name: r.on ? c.onIcon ?? c.icon : c.icon)
+                Glyph(name: r.on ? c.onIcon ?? c.icon : c.icon, level: level)
             }
         }
     }
@@ -222,9 +224,8 @@ struct KeyView: View {
     private var slider: some View {
         ZStack {
             HStack {
-                Glyph(name: c.low ?? c.icon).frame(width: 24)
+                Glyph(name: c.icon, level: level).frame(width: 26)
                 Spacer(minLength: 0)
-                if c.low != nil { Glyph(name: c.icon).frame(width: 24) }
             }
             .padding(.horizontal, 7)
             line
@@ -276,11 +277,21 @@ struct KeyView: View {
 
 // apple still ships its touch bar icons, so these are the real ones. asking by name gets you the sf symbol
 // that replaced it. one extra "Template" on the end and you get the original, drawn for this exact size
-private struct Glyph: View {
+struct Glyph: View {
+    typealias Level = (value: Double, hushed: Bool)
     let name: String
+    var level: Level?
+    // one more wave for every third, and none at all when you can't hear anything
+    static func speaker(_ l: Level) -> String { l.hushed || l.value < 0.005 ? "speaker.slash.fill" : "speaker.wave.\(l.value <= 1 / 3.0 ? 1 : l.value <= 2 / 3.0 ? 2 : 3).fill" }
     var body: some View {
         switch name {
-        case "sun": Sun(size: 16)
+        case "sun": Sun(size: 18, level: level?.value ?? 1)
+        case "volume":
+            // the widest one holds the space, so the speaker stays put while the waves come and go
+            Image(systemName: "speaker.wave.3.fill").hidden()
+                .overlay(alignment: .leading) { Image(systemName: Glyph.speaker(level ?? (1, false))).contentTransition(.symbolEffect(.replace)) }
+                .font(.system(size: 16)).animation(.easeOut(duration: 0.15), value: Glyph.speaker(level ?? (1, false)))
+        case "sun.full": Sun(size: 18)
         case "sun.small": Sun(size: 11)
         case _ where name.hasPrefix("NSTouchBar"): if let i = NSImage(named: name + "Template") ?? NSImage(named: name) { Image(nsImage: i).renderingMode(.template) }
         default: Image(systemName: name).font(.system(size: name.hasPrefix("chevron.compact") ? 22 : 17)).contentTransition(.symbolEffect(.replace))
@@ -291,14 +302,17 @@ private struct Glyph: View {
 // brightness is the one icon apple doesn't share
 private struct Sun: View {
     let size: Double
+    var level = 1.0   // the rays grow with it
     var body: some View {
         ZStack {
-            Circle().frame(width: size * 0.38)
+            let l = min(max(level, 0), 1), ray = size * (0.05 + 0.17 * l)
+            Circle().frame(width: size * (0.32 + 0.06 * l))
             ForEach(0..<8, id: \.self) { i in
-                Capsule().frame(width: size * 0.11, height: size * 0.21).offset(y: -size * 0.395).rotationEffect(.degrees(Double(i) * 45))
+                Capsule().frame(width: size * 0.1, height: ray).offset(y: -size * 0.28 - ray / 2).opacity(0.5 + 0.5 * l).rotationEffect(.degrees(Double(i) * 45))
             }
         }
         .frame(width: size, height: size)
+        .animation(.easeOut(duration: 0.12), value: level)
     }
 }
 

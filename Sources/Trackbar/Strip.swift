@@ -32,6 +32,8 @@ struct Strip {
     var grabbed = false       // holding a slider, so drifting out of the strip is fine
     var up = false            // the bar's on screen
     var open = false          // it's only just been used, so you can land a bit low
+    private(set) var force = 0.0   // how hard the one we're following is pressing. about 50 for a rest, 150 for a click
+    private(set) var feels = false // old trackpads never say
     var bottom = false        // strip's along the bottom edge instead. thumbs live there, so it's pickier
     private var landedOpen = false
     private(set) var owned: Set<Int32> = []
@@ -73,6 +75,8 @@ struct Strip {
             if scrolling || leaving || !grabbed && (gaveUp || thumb) { owned = [] }
         }
         seen = ids
+        if down.contains(where: { $0.pressure > 0 }) { feels = true }
+        force = Double(down.first { $0.id == lead ?? owned.first }?.pressure ?? 0)
 
         let rest = down.filter { !owned.contains($0.id) }
         others = rest.count

@@ -27,12 +27,12 @@ struct Player {
     // running check first, or asking a closed app opens it
     var playing: Bool { running && ask("return player state is playing").0?.booleanValue ?? false }
     func tell(_ what: String) { if running { _ = ask(what) } }
-    private func ask(_ what: String) -> (NSAppleEventDescriptor?, denied: Bool) { Do.script("tell application id \"\(app)\" to \(what)", keep: true) }
+    private func ask(_ what: String) -> (NSAppleEventDescriptor?, denied: Bool) { Do.script(app, "tell application id \"\(app)\" to \(what)", keep: true) }
 
     func song() -> Reading {
         guard running else { return Reading(title: "Nothing playing") }
         // ads, radio and local files are all missing something, so every bit gets its own try
-        let (r, denied) = Do.script("""
+        let (r, denied) = Do.script(app, """
         tell application id "\(app)"
             if player state is stopped then return {}
             set {a, l, n, b, c} to {0, 0, "", "", ""}
@@ -64,14 +64,14 @@ struct Player {
 
     private func cover(_ key: String) -> Cover? {
         if app == Player.spotify.app { return Cover.from(url: key) }
-        return Cover.from(id: key) { Do.script("tell application id \"\(app)\" to return raw data of artwork 1 of current track", keep: true).0?.data }
+        return Cover.from(id: key) { Do.script(app, "tell application id \"\(app)\" to return raw data of artwork 1 of current track", keep: true).0?.data }
     }
 
     func seek(_ v: Double) {
         guard running else { return }
         // ask for the length again, the song might've changed under us. always write the number the same way, whatever the locale
         let f = String(format: "%.5f", locale: Locale(identifier: "en_US_POSIX"), v)
-        _ = Do.script("tell application id \"\(app)\" to set player position to (\(f) * (\(length)))")
+        _ = Do.script(app, "tell application id \"\(app)\" to set player position to (\(f) * (\(length)))")
     }
 
     // what's on right now, for the everywhere bar. never the reason macOS asks for permission
@@ -80,12 +80,12 @@ struct Player {
         guard let p = up.first(where: \.playing) ?? up.first else { return Reading() }
         return p.song()
     }
-    private var allowed: Bool {
-        let target = NSAppleEventDescriptor(bundleIdentifier: app)
-        // d only borrows target's memory, so keep target around until we're done
-        return withExtendedLifetime(target) {
-            guard var d = target.aeDesc?.pointee else { return false }
-            return AEDeterminePermissionToAutomateTarget(&d, typeWildCard, typeWildCard, false) == noErr
-        }
+    // is anything playing? for the control strip, which can't wait for an app. so it's what we heard last time, and we go ask again
+    static func glance() -> Bool {
+        Do.q.async { let on = now().on; lock.with { heard = on } }
+        return lock.with { heard }
     }
+    private static let lock = Lock()
+    private static var heard = false
+    private var allowed: Bool { Permissions.look(app) == .on }
 }

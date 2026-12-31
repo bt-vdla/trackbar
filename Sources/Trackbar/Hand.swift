@@ -2,11 +2,12 @@ import Foundation
 
 // turns one finger into hovers, presses and drags. no ui or hardware in here so --check can test it
 struct Hand {
-    struct Zone { var range: ClosedRange<Double>; var drags: Bool; var width: Double { range.upperBound - range.lowerBound } }
+    struct Zone { var range: ClosedRange<Double>; var drags: Bool; var firm = false; var width: Double { range.upperBound - range.lowerBound } }
     enum Out: Equatable { case show, hover(Int?), tick, press(Int, tapped: Bool), grab(Int), drag(Int, Double), drop(Int), lift }
 
     static let rest = 0.08       // hold this long and the bar shows up
     static let grabAfter = 0.18  // pause this long on a slider to grab it
+    static let calm = 0.06       // the firm ones want a push instead, but not one from sliding past
     // how far past an edge you go before it lets go of the one you're on. less for thin keys, or you'd be well into the next one
     static func sticky(_ z: Zone) -> Double { min(0.022, z.width * 0.25) }
     // lift and tap about the same spot, and you get the one you were on. only keys, the wide ones are easy enough to hit
@@ -25,11 +26,12 @@ struct Hand {
         guard up else { hover = nil; return [] }
         if let k = kept, zones.indices.contains(k.i), !zones[k.i].drags, abs(nx - k.x) < Hand.near(zones[k.i]) { hover = k.i } else { hover = Hand.zone(nx, nil, zones) }
         // bar's already up, so landing on a slider means you want it
-        if let h = hover, zones[h].drags { grabbed = h; return [.show, .hover(h), .grab(h)] }
+        if let h = hover, zones[h].drags, !zones[h].firm { grabbed = h; return [.show, .hover(h), .grab(h)] }
         return [.show, .hover(hover)]
     }
 
-    mutating func move(_ nx: Double, _ t: Double, _ zones: [Zone]) -> [Out] {
+    // push = you're pressing a bit harder than just resting there. nil if the trackpad can't tell
+    mutating func move(_ nx: Double, _ t: Double, push: Bool? = nil, _ zones: [Zone]) -> [Out] {
         guard touching else { return [] }
         let dx = nx - x
         x = nx
@@ -48,12 +50,13 @@ struct Hand {
         let z = wasShown && far < 0.03 ? hover : Hand.zone(nx, hover, zones)
         if z != hover { hover = z; out += [.hover(z), .tick] }
         if abs(nx - stillX) > 0.012 { stillX = nx; stillT = t }
-        if let h = hover, zones[h].drags, t - stillT >= Hand.grabAfter { grabbed = h; out.append(.grab(h)) }
+        if let h = hover, zones[h].drags, zones[h].firm && push != nil ? push! && t - stillT >= Hand.calm : t - stillT >= Hand.grabAfter { grabbed = h; out.append(.grab(h)) }
         return out
     }
 
     mutating func press(_ zones: [Zone]) -> [Out] {
-        guard touching, shown, grabbed == nil, let h = hover, !zones[h].drags else { return [] }
+        guard touching, shown, grabbed == nil, let h = hover, !zones[h].drags || zones[h].firm else { return [] }
+        if zones[h].firm { grabbed = h; return [.grab(h)] }   // a whole click is definitely enough
         pressed = true
         return [.press(h, tapped: false)]
     }

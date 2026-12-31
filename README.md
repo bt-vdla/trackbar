@@ -20,7 +20,7 @@ Think of it like the Dynamic Island, but for your fingers. It's a little compani
 
 You need macOS 26 or later and a MacBook, or a Magic Trackpad.
 
-It asks for Accessibility. That's how it holds the cursor still while you're on the strip.
+It asks for Accessibility, which is how it holds the cursor still while you're on the strip, and for each app it shows things from. **Allow All** goes through them in one go. It's in the welcome, and under Permissions in settings.
 
 <details>
 <summary>rather build it yourself?</summary>
@@ -44,7 +44,7 @@ Building it again resets the Accessibility switch. Turn it back on and you're go
 | rest on the top edge | the bar opens |
 | slide | move between controls, with a tick at every edge |
 | tap or press | push the button you're on |
-| touch volume or brightness | it opens into a slider, keep going to change it |
+| press a bit harder on volume or brightness | it opens into a slider, keep going to change it |
 | pause on a song, tabs or a wheel, then slide | change it, one tick per notch |
 | tap the little arrow | the whole control strip: media keys, Mission Control, Apps |
 | lift | the bar folds away, after as long as you like |
@@ -134,8 +134,9 @@ Then add `.reminders` to `AppBar.all`. Icons are Apple's Touch Bar icons or SF S
 - Site icons come from the ones Dia, Chrome or Arc already saved on your Mac. Safari doesn't share its, so you get letters there.
 - The Outlook keys are for Outlook's own shortcuts. If you switched it to Apple Mail's or Gmail's, some won't match.
 - Teams' activity and chat keys open the first two things on its app bar, so if you moved those around you'll get something else. And if you switched Teams to Slack's or Zoom's shortcuts, most of its keys won't match.
+- Teams and Outlook light up by what their own buttons say, so that only works in English.
 - In WhatsApp and FaceTime the call key presses their own mute, so everyone can see you're muted. Everywhere else it mutes the mic itself, so the app you're calling with won't show it, and you get your mic back about ten seconds after you hang up. If your mic can't be muted (some USB and Bluetooth ones can't), the key doesn't show up.
-- macOS asks once before it can talk to Spotify, Music, Finder, Word, PowerPoint, Excel or your browser.
+- macOS asks once before it can talk to Spotify, Music, Finder, Word, PowerPoint, Excel or your browser. If you said no, it won't ask again, so you turn it on under Automation in System Settings.
 - It leans on private frameworks, so a macOS update could break it, and it can't go on the App Store.
 - After an update, macOS wants a fresh yes. Remove Trackbar from the Accessibility list with the minus button, then open it again.
 - I've only tested it on a 14" M3 Pro. The app bars use each app's normal shortcuts, but most haven't been tried in the real apps yet.
@@ -152,6 +153,8 @@ Then add `.reminders` to `AppBar.all`. Icons are Apple's Touch Bar icons or SF S
 ```
 
 ## thanks
+
+Trackbar was made by [Nithin Aruswamy](https://nithinaruswamy.com) ([GitHub](https://github.com/nithinaru), [original](https://github.com/nithinaru/trackbar)). This version is by [Bharat Vedula](https://www.diisruption.com/) ([GitHub](https://github.com/bt-vdla)).
 
 [nospeaker](https://github.com/os6/nospeaker) for working out the haptic motor.
 

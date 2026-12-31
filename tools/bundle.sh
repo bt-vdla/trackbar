@@ -18,6 +18,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$(cat VERSION)</string>
 <key>CFBundleVersion</key><string>$(cat VERSION)</string>
+<key>TrackbarBuild</key><string>$(git describe --always --dirty=+ 2>/dev/null || echo local)</string>
+<key>TrackbarBuilt</key><string>$(date +%Y-%m-%d)</string>
 <key>CFBundleIconFile</key><string>Trackbar</string>
 <key>CFBundleIconName</key><string>Trackbar</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
@@ -26,4 +28,5 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 # hardened, so nothing else can load itself into trackbar and borrow its Accessibility
-codesign --force --options runtime --entitlements Trackbar.entitlements --sign - "$app" 2>/dev/null
+# put your certificate's hash in .sign and macOS remembers your permissions between builds. without one it's unsigned
+codesign --force --options runtime --entitlements Trackbar.entitlements --sign "$(cat .sign 2>/dev/null || echo -)" "$app"

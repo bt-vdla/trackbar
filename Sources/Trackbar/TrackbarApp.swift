@@ -107,7 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if welcome.isOpen { welcome.front() }
         else if stuck, let setup { setup.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
         else if stuck { ask(.trackpad) }
-        else if !Settings.shared.ready { ask(.access) }
+        else if !Settings.shared.ready { settings.open(at: SettingsWindow.permissions) }
         else { settings.open() }
         return false
     }
@@ -180,7 +180,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func begin() {
         guard CursorHold.shared.start() else {
             // the welcome asks for it itself
-            if welcome.isOpen { welcome.take(.access) } else { ask(.access, quietly: !Settings.shared.welcomed) }
+            _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): false] as CFDictionary)   // gets us into the list
+            if welcome.isOpen { welcome.take(.access) } else if Settings.shared.welcomed { settings.open(at: SettingsWindow.permissions) }
             Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] t in
                 guard AXIsProcessTrusted(), CursorHold.shared.start() else { return }
                 t.invalidate()
@@ -195,7 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func listen() {
         Settings.shared.ready = true
-        Trackpad.shared.onEvent = { [model] e, t in model.handle(e, t) }
+        Trackpad.shared.onEvent = { [model] e, t, f in model.handle(e, t, force: f) }
         CursorHold.shared.onPress = { [model] in model.press() }
         CursorHold.shared.onLost = { [weak self] in
             Trackpad.shared.onEvent = nil
@@ -211,10 +212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func ask(_ need: SetupView.Need, quietly: Bool = false) {
-        // this also gets us into the Accessibility list
-        if need == .access { _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): false] as CFDictionary) }
-        if quietly { return }
+    private func ask(_ need: SetupView.Need) {
         setup?.close()
         let w = NSWindow(contentViewController: NSHostingController(rootView: SetupView(need: need)))
         w.styleMask = [.titled, .closable, .fullSizeContentView]

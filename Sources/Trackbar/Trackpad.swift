@@ -19,7 +19,7 @@ final class Trackpad {
     static let shared = Trackpad()
     let lock = Lock()
     var strip = Strip()                          // behind the lock
-    var onEvent: ((Strip.Event, Double) -> Void)?   // called on main
+    var onEvent: ((Strip.Event, Double, _ force: Double?) -> Void)?   // called on main
     private(set) var id: UInt64 = 0
     private var dev: MT.Ref?
 
@@ -56,7 +56,8 @@ final class Trackpad {
         let t = now()
         let fingers = data.map { Array(UnsafeBufferPointer(start: $0.assumingMemoryBound(to: Finger.self), count: n)) } ?? []
         let typing = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) < 0.3
-        guard let e = lock.with({ strip.frame(fingers, at: t, typing: typing) }) else { return }
-        DispatchQueue.main.async { self.onEvent?(e, t) }
+        let (event, force) = lock.with { (strip.frame(fingers, at: t, typing: typing), strip.feels ? strip.force : nil) }
+        guard let e = event else { return }
+        DispatchQueue.main.async { self.onEvent?(e, t, force) }
     }
 }

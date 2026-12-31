@@ -155,6 +155,20 @@ enum Do {
         }
     }
 
+    // muted, or all the way down. you can't hear the difference
+    static var silent: Bool { muted || volume < 0.005 }
+    static func hush(_ on: Bool) {
+        if on {
+            loud = max(volume, 3.0 / 16)
+            muted = true
+            if !muted { volume = 0 }   // some speakers don't have a mute
+        } else {
+            muted = false
+            if volume < 0.005 { volume = loud }
+        }
+    }
+    private static var loud = 3.0 / 16   // where it goes back to if it was all the way down
+
     // --- brightness, same private call the keys use ---
     private static let ds = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_NOW)
     private static func builtIn() -> CGDirectDisplayID {
@@ -175,9 +189,11 @@ enum Do {
         }
     }
 
-    // --- applescript. macOS asks once per app ---
+    // --- applescript. only once you've said yes to that app, Permissions does the asking ---
     private static var compiled: [String: NSAppleScript] = [:]
-    static func script(_ src: String, keep: Bool = false) -> (NSAppleEventDescriptor?, denied: Bool) {
+    static func script(_ app: String, _ src: String, keep: Bool = false) -> (NSAppleEventDescriptor?, denied: Bool) {
+        let ok = Permissions.check(app)
+        guard ok == .on else { return (nil, ok != .closed) }
         // everything waits in line behind this, so don't give a stuck app the usual two minutes
         let s = compiled[src] ?? NSAppleScript(source: "with timeout of 2 seconds\n\(src)\nend timeout")
         if keep { compiled[src] = s }
@@ -185,5 +201,5 @@ enum Do {
         let r = s?.executeAndReturnError(&err)
         return (err == nil ? r : nil, err?[NSAppleScript.errorNumber] as? Int == -1743)
     }
-    static let needsOK = "Allow in Settings › Automation"
+    static let needsOK = "Allow in Trackbar's settings"
 }

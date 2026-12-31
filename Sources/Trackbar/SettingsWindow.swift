@@ -5,15 +5,16 @@ import Carbon.HIToolbox
 
 // everything you can change, in a proper window
 final class SettingsWindow {
-    static let general = "General"
+    static let general = "General", permissions = "Permissions", about = "About"
     private let film: Film, live: Model, help: () -> Void
     private var window: NSWindow?
     private var closing: NSObjectProtocol?
     init(film: Film, live: Model, help: @escaping () -> Void) { self.film = film; self.live = live; self.help = help }
 
-    func open() {
+    func open(at page: String? = nil) {
+        if let page { Settings.shared.page = page }
         if window == nil {
-            let w = make()
+            let w = make(at: page ?? SettingsWindow.general)
             window = w
             closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
                 Settings.shared.trying = nil
@@ -28,7 +29,8 @@ final class SettingsWindow {
     }
 
     func make(at page: String = SettingsWindow.general) -> NSWindow {
-        let host = NSHostingController(rootView: SettingsPages(film: film, live: live, help: help, at: page))
+        Settings.shared.page = page
+        let host = NSHostingController(rootView: SettingsPages(film: film, live: live, help: help))
         host.sceneBridgingOptions = [.toolbars]
         let w = NSWindow(contentViewController: host)
         w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
@@ -66,35 +68,46 @@ extension NSApplication {
 struct SettingsPages: View {
     static let size = CGSize(width: 990, height: 640)
     let film: Film, live: Model, help: () -> Void
-    @State var at = SettingsWindow.general
-    private var s: Settings { .shared }
+    @Bindable private var s = Settings.shared
+    private var at: String { s.page }
+    init(film: Film, live: Model, help: @escaping () -> Void) { self.film = film; self.live = live; self.help = help }
 
     // only the ones you've got
     private var bars: [AppBar] { s.bars.filter { b in b.apps.isEmpty || b.apps.contains { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil } } }
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $at) {
+            List(selection: $s.page) {
                 Label { Text("General").foregroundStyle(.primary) } icon: { Image(systemName: "gearshape").foregroundStyle(.primary) }.tag(SettingsWindow.general)
+                Label { Text("Permissions").foregroundStyle(.primary) } icon: { Image(systemName: "hand.raised").foregroundStyle(.primary) }.tag(SettingsWindow.permissions)
+                Label { Text("About").foregroundStyle(.primary) } icon: { Image(systemName: "info.circle").foregroundStyle(.primary) }.tag(SettingsWindow.about)
                 Section("Bars") {
                     ForEach(bars) { b in
                         Label { Text(b.title).foregroundStyle(s.off.contains(b.id) ? .secondary : .primary) } icon: { BarIcon(bar: b, size: 20) }.tag(b.id)
                     }
-                    AddApp { at = $0 }.selectionDisabled()
+                    AddApp { s.page = $0 }.selectionDisabled()
                 }
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
             .toolbar(removing: .sidebarToggle)
         } detail: {
             if let b = s.bars.first(where: { $0.id == at }), let stock = s.stock.first(where: { $0.id == at }) {
-                BarPage(b: b, stock: stock, live: live) { at = SettingsWindow.general }.id(at)
+                BarPage(b: b, stock: stock, live: live) { s.page = SettingsWindow.general }.id(at)
+            } else if at == SettingsWindow.permissions {
+                PermissionsPage()
+            } else if at == SettingsWindow.about {
+                AboutPage()
             } else {
                 GeneralPage(film: film, help: help)
             }
         }
+        .toolbar {
+            ToolbarSpacer(.flexible)   // or it sits next to the sidebar
+            ToolbarItem { Button("Quit Trackbar") { NSApp.quit() } }
+        }
         .frame(minWidth: SettingsPages.size.width, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
         // touch your trackpad while you're here and you get the one you're changing
-        .onChange(of: at, initial: true) { s.trying = at == SettingsWindow.general ? nil : at }
+        .onChange(of: at, initial: true) { s.trying = s.bars.contains { $0.id == at } ? at : nil }
     }
 }
 
@@ -142,6 +155,26 @@ private struct AddApp: View {
     }
 }
 
+private struct PermissionsPage: View {
+    private var p: Permissions { .shared }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                HStack {
+                    Text("Permissions").font(.system(size: 26, weight: .bold))
+                    Spacer()
+                    if !p.done { Button("Allow All") { p.allowAll() }.buttonStyle(.borderedProminent).controlSize(.large).disabled(p.busy) }
+                }
+                PermissionsList()
+                if !p.done { Text("macOS asks about each app separately. Closed apps open in the background for a moment.").foregroundStyle(.secondary) }
+            }
+            .frame(width: 560, alignment: .leading)
+            .padding(.vertical, 28)
+            .frame(maxWidth: .infinity)
+        }
+    }
+}
+
 private struct GeneralPage: View {
     @Bindable private var s = Settings.shared
     let film: Film, help: () -> Void
@@ -161,6 +194,10 @@ private struct GeneralPage: View {
                 row("Haptics", s.strength < 0.05 ? "Off" : "\(Int((s.strength * 100).rounded()))%") {
                     Slider(value: $s.strength, in: 0...1) { editing in if !editing { Motor.shared.tick(.notch) } }.accessibilityLabel("Haptics")
                 }
+                row("Slider Press", s.push < 1 ? "Just rest" : s.push < 66 ? "Light" : s.push < 91 ? "Medium" : "Firm") {
+                    Slider(value: Binding(get: { max(s.push, 40) }, set: { s.push = $0 < 45 ? 0 : $0 }), in: 40...120).accessibilityLabel("Slider Press")
+                }
+                .help("How hard you press to open volume and brightness")
                 row("Settings Button") {
                     Toggle("Settings Button", isOn: $s.gear).labelsHidden().toggleStyle(.switch)
                 }
@@ -174,8 +211,7 @@ private struct GeneralPage: View {
                 }
                 HStack(spacing: 12) {
                     Button("How It Works", action: help)
-                    Button("Report a Bug") { NSWorkspace.shared.open(URL(string: "https://github.com/nithinaru/trackbar/issues")!) }
-                    Button("Quit Trackbar") { NSApp.quit() }
+                    Button("Report a Bug") { NSWorkspace.shared.open(URL(string: "https://github.com/bt-vdla/trackbar/issues")!) }
                 }
                 .padding(.top, 8)
             }
@@ -210,6 +246,7 @@ private struct GeneralPage: View {
                     .overlay { if s.glass == glass { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.tint, lineWidth: 3).padding(-5) } }
                 Text(name).fontWeight(s.glass == glass ? .semibold : .regular)
             }
+            .contentShape(.rect)   // the picture lets clicks through, so without this only the word counts
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(s.glass == glass ? .isSelected : [])
