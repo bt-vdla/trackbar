@@ -18,6 +18,7 @@ import Observation
     var pulses: [String: Int] = [:]     // bumps when pressed, drives the bounce
     var wheel = 0.0                     // how far the jog wheel has spun, for drawing
     private(set) var firstTab = 0       // with a lot of tabs you only see some of them
+    private(set) var firstApp = 0       // same for the apps. they can be open over your tabs, so they can't share
     var front: NSRunningApplication?    // the app you're in. a few of them can share a bar
     @ObservationIgnored var posed = false   // --shot and --demo. draws, but never touches anything real
 
@@ -111,7 +112,10 @@ import Observation
         }
     }
 
-    func press() { run(hand.press(zones)) }
+    func press() {
+        run(hand.press(zones))
+        if let g = grabbed, bar.controls[g].id == AppBar.lastApp { slid = true }   // you meant it, so letting go takes you there
+    }
 
     // sleep, lock, or anything else that means your finger's not really there anymore
     func letGo() {
@@ -174,7 +178,7 @@ import Observation
         let saw = readings[c.id]?.on ?? false, mine = bar.mine, folded = bar.id == AppBar.folded
         // flip now, the refresh corrects it
         if c.oneOf != nil { for o in bar.controls where o.oneOf == c.oneOf { readings[o.id, default: Reading()].on = o.id == c.id } }
-        else if c.read != nil, !c.mode, !c.level { readings[c.id, default: Reading()].on.toggle() }
+        else if c.read != nil, !c.mode, !c.level, c.kind == .button { readings[c.id, default: Reading()].on.toggle() }
         if c.id == "Mute" { readings["Volume", default: Reading()].hushed = !saw }   // it's got the same news
         // it said end show, but the show's already over? then don't start another one
         act(i) {
@@ -310,7 +314,7 @@ import Observation
         pulses[AppBar.nextKey, default: 0] += 1
         if tapped { tick(.firm) } else if !posed { Motor.shared.onTick?(.firm) }
         guard !posed, let i = bar.controls.firstIndex(where: { $0.id == AppBar.nextKey }) else { return }
-        if looked { Do.q.async { Next.keep(id) } } else { act(i) { Next.go(id) } }
+        if looked { NSWorkspaceFront.id.map(Recent.moved); Do.q.async { Next.keep(id) } } else { act(i) { Next.go(id) } }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.refresh() }
         arrive()
     }
@@ -356,7 +360,8 @@ import Observation
         if !posed { Trackpad.shared.lock.with { Trackpad.shared.strip.up = on } }
     }
     private func holding(_ on: Bool) {
-        if !posed { Trackpad.shared.lock.with { Trackpad.shared.strip.grabbed = on } }
+        let apps = on && grabbed.map { bar.controls[$0].id == AppBar.lastApp } ?? false
+        if !posed { Trackpad.shared.lock.with { Trackpad.shared.strip.grabbed = on; Trackpad.shared.strip.choosing = apps } }
     }
     private func settle() {
         settling?.cancel()
@@ -373,11 +378,13 @@ import Observation
     // what we last heard from another bar, so the settings page has something real to draw
     func last(_ b: AppBar) -> [String: Reading] { (bar.id == b.id ? readings : shelf[b.id] ?? [:]) }
 
-    private func set(_ c: Control, _ r: Reading) {
+    func first(_ c: Control) -> Int { c.id == AppBar.lastApp ? firstApp : firstTab }
+    func set(_ c: Control, _ r: Reading) {
         if readings[c.id] != r { readings[c.id] = r }
-        guard c.kind == .picker, let i = bar.controls.firstIndex(where: { $0.id == c.id }) else { return }
-        let f = AppBar.roll(firstTab, open: r.index, show: AppBar.tabs(r.items.count, in: span(i).width * AppBar.size.width).show, of: r.items.count)
-        if f != firstTab { firstTab = f }
+        guard c.kind == .picker, let i = bar.controls.firstIndex(where: { $0.id == c.id }), c.opens == nil || opened == i, zones[i].range != AppBar.gone.range else { return }
+        let f = AppBar.roll(first(c), open: r.index, show: AppBar.tabs(r.items.count, in: span(i).width * AppBar.size.width).show, of: r.items.count)
+        guard f != first(c) else { return }
+        if c.id == AppBar.lastApp { firstApp = f } else { firstTab = f }
     }
     // where the tabs really are. on glass they stop short of the round ends
     private func span(_ i: Int) -> Hand.Zone {
@@ -449,12 +456,17 @@ import Observation
     private func open(_ i: Int?) {
         guard i != opened else { return }
         opened = i
+        let apps = i.flatMap { bar.controls[$0].id == AppBar.lastApp ? readings[AppBar.lastApp] ?? Reading() : nil }
+        if let i, let apps { bar.controls[i].opens = AppBar.reach(apps.items.count) }
         zones = bar.zones(open: i)
+        if let i, let apps { firstApp = 0; set(bar.controls[i], apps) }
     }
 
     private func grab(_ i: Int) {
         let c = bar.controls[i]
         grabbed = i; grabX = x; stop = 0
+        // you might've just switched, and it's as wide as what's in it
+        if !posed, c.id == AppBar.lastApp, let read = c.read { readings[c.id] = read() }
         if c.opens != nil { open(i) }
         holding(true)
         tick(.notch)
@@ -463,10 +475,11 @@ import Observation
         var r = readings[c.id] ?? Reading()
         atEnd = false
         start = r
-        slid = c.kind != .song && c.kind != .picker
+        slid = c.kind != .song && c.kind != .picker || c.id == AppBar.lastApp && held
         switch c.kind {
         case .slider(let n): spun = r.value; lastNotch = Int((spun * Double(n)).rounded())
         case .song: break
+        case .picker where c.id == AppBar.lastApp: spun = Double(r.index); lastNotch = r.index   // the newest's under your finger, wherever you landed
         case .picker:
             // you could see the tabs, so it's the one you landed on. if not, you start from the one that's open
             guard landed || c.firm && now() - since > 0.4, !r.items.isEmpty else { break }
@@ -561,6 +574,7 @@ import Observation
         let c = bar.controls[g], r = readings[c.id] ?? Reading()
         grabbed = nil
         holding(false)
+        if c.id == AppBar.lastApp { open(nil) }   // you're gone, so it's done
         guard !cancel, !posed else { return }
         if c.kind == .song, slid, r.seconds > 0 { let v = r.value; Do.q.async { c.write(v) } }
         if c.kind == .picker, slid, !r.items.isEmpty { tick(.firm); act(g) { c.pick(r) } }
@@ -589,7 +603,8 @@ import Observation
     // for --shot
     func pose(_ b: AppBar, _ r: [String: Reading], x: Double, hover: Int?, grabbed: Int?) {
         posed = true
-        bar = b; home = b; opened = grabbed.flatMap { b.controls[$0].opens == nil ? nil : $0 }; zones = b.zones(open: opened); readings = r; firstTab = 0
+        bar = b; home = b; opened = nil; readings = r; zones = b.zones(); firstTab = 0
+        if let g = grabbed, b.controls[g].opens != nil { open(g) }
         for c in b.controls { if let r = r[c.id] { set(c, r) } }
         self.x = x; self.hover = hover; self.grabbed = grabbed
         touching = hover != nil

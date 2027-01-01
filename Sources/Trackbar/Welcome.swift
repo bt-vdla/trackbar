@@ -380,7 +380,7 @@ extension Welcome {
         case .apps: "Tabs in your browser, chats in WhatsApp, replies in Outlook. Apps without a bar of their own get your music and Mission Control."
         case .look: "The black one from the old MacBook Pro, or Liquid Glass that goes light and dark with your Mac. You can switch whenever you like."
         case .access: "macOS asks about each app, then you switch on Accessibility yourself. Closed apps open in the background for a moment. Nothing you do gets recorded or sent anywhere."
-        case .play: lifted ? "Tap to press a button. Rest on a slider for a moment, then slide to change it."
+        case .play: lifted ? "Tap to press a button. Press a bit harder on a slider, then slide to change it."
                            : "Use the \(edge) edge of your trackpad. Watch the bottom of your screen."
         case .yours: "Open Trackbar from your apps whenever you want to change something. There's a page for every app, so you can move keys around or add your own."
         }

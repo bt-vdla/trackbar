@@ -64,6 +64,7 @@ struct Control: Identifiable {
     var drags: Bool { kind != .button }
     func name(_ r: Reading?) -> String {
         if level, let r { return r.hushed ? "\(name) Muted" : "\(name) \(Int((r.value * 100).rounded()))%" }
+        if id == AppBar.lastApp, let n = r?.items.last { return "Back to \(n)" }
         if let r, tries != nil || id == AppBar.nextKey, !r.title.isEmpty { return id == AppBar.nextKey ? r.by : r.title }
         return r?.on == true ? onName ?? name : name
     }
@@ -92,7 +93,7 @@ struct Control: Identifiable {
         Control(name: name, icon: icon, kind: .slider(notches: notches), width: width, read: { Reading(value: get()) }, write: set)
     }
     static func song(_ name: String, get: @escaping () -> Reading, set: @escaping (Double) -> Void) -> Control {
-        Control(name: name, icon: "music.note", kind: .song, width: 470, read: get, write: set)
+        Control(name: name, icon: "music.note", kind: .song, width: 470, read: get, write: set, firm: true)   // or you'd skip around every time you slid past
     }
     static func jog(_ name: String, _ icon: String, every: Double = 0.03, width: Double = 300, _ step: @escaping (Int) -> Void) -> Control {
         Control(name: name, icon: icon, kind: .jog(every: every), width: width, step: step)
@@ -162,7 +163,8 @@ struct AppBar: Identifiable {
         let all = AppBar.size.width, right = all - AppBar.stripWidth
         let app = lay(controls[..<mine], 0, mine == controls.count ? all : AppBar.room) + (tail > mine ? [(AppBar.room + AppBar.stripGap, AppBar.nextWidth)] : [])
         guard let open, let w = controls[open].opens else { return app + lay(controls[tail...], right, AppBar.stripWidth) }
-        return app + (tail..<controls.count).map { $0 == open ? (all - w, w) : nil }
+        // a long list of apps needs more than the strip. it covers whatever's in the way
+        return app.map { f in f.flatMap { $0.x + $0.width > all - w ? nil : $0 } } + (tail..<controls.count).map { $0 == open ? (all - w, w) : nil }
     }
 
     func zones(open: Int? = nil) -> [Hand.Zone] {
@@ -171,7 +173,7 @@ struct AppBar: Identifiable {
             guard let f = p.1 else { return AppBar.gone }
             // the little arrow's too thin to land on, so it gets the space next to it as well
             let extra = i == tail && open == nil && p.0.flips ? AppBar.stripGap - 2 : 0
-            return Hand.Zone(range: (f.x - extra) / w ... (f.x + f.width) / w, drags: p.0.drags, firm: p.0.firm || p.0.opens != nil && open == nil, peeks: p.0.peek != nil)
+            return Hand.Zone(range: (f.x - extra) / w ... (f.x + f.width) / w, drags: p.0.drags, firm: p.0.firm || p.0.opens != nil && open == nil, peeks: p.0.peek != nil, taps: p.0.id == AppBar.lastApp)
         }
     }
 
@@ -207,7 +209,8 @@ struct AppBar: Identifiable {
         let c = bar.controls[i]
         var name = c.name(readings[c.id]), mid = f.x + f.width / 2
         if c.kind == .song || c.label != nil && !c.careful || c.word(readings[c.id]) == name && Control.wide(name) - 12 <= f.width { return nil }
-        if c.kind == .picker, let r = readings[c.id], r.items.indices.contains(r.index) {
+        if c.id == AppBar.lastApp, f.width > c.width + 1 { return nil }   // open, and then the one you're on says it
+        if c.kind == .picker, c.id != AppBar.lastApp, let r = readings[c.id], r.items.indices.contains(r.index) {
             let t = tabs(r.items.count, in: f.width - inset), all = t.wide + Double(t.show - 1) * (t.rest + t.gap)
             if !r.items[r.index].isEmpty { name = r.items[r.index] }
             mid += Double(r.index - first) * (t.rest + t.gap) + (t.wide - all) / 2

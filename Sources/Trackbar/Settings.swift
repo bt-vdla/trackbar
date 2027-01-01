@@ -7,12 +7,13 @@ import SwiftUI
     var strip: Double { didSet { d.set(strip, forKey: "strip"); apply() } }         // share of the pad
     var bottom: Bool { didSet { d.set(bottom, forKey: "bottom"); apply() } }          // which edge
     var strength: Double { didSet { d.set(strength, forKey: "strength"); apply() } }
-    var push: Double { didSet { d.set(push, forKey: "push") } }                      // how hard you press to get volume and brightness. 0 = just rest
+    var push: Double { didSet { d.set(push, forKey: "push") } }                      // how hard you press to get a slider. 0 = just rest
     var stay: Double { didSet { d.set(stay, forKey: "stay") } }                      // seconds it's up after you let go
     var glass: Bool { didSet { d.set(glass, forKey: "glass") } }
     var next: Bool { didSet { d.set(next, forKey: "next"); arrange() } }            // the smart key
     var rewind: Bool { didSet { d.set(rewind, forKey: "rewind"); arrange() } }
-    var gear: Bool { didSet { d.set(gear, forKey: "gear"); arrange() } }            // settings on the end of the bar
+    var last: Bool { didSet { d.set(last, forKey: "last"); arrange() } }            // the one that goes back an app
+    var gear: Bool { didSet { d.set(gear, forKey: "gear"); arrange() } }            // settings near the end of the bar
     var off: Set<String> { didSet { d.set(Array(off), forKey: "off"); changed() } }
     var layouts: [String: Layout] { didSet { save(layouts, "layouts"); arrange() } }   // by bar
     var added: [OwnApp] { didSet { save(added, "added"); arrange() } }
@@ -28,7 +29,7 @@ import SwiftUI
     @ObservationIgnored var open: () -> Void = {}
 
     private init() {
-        d.register(defaults: ["strip": 0.18, "strength": 0.7, "push": 75.0, "stay": 1.0, "next": true, "rewind": true])
+        d.register(defaults: ["strip": 0.18, "strength": 0.7, "push": 75.0, "stay": 1.0, "next": true, "rewind": true, "last": true])
         strip = d.double(forKey: "strip")
         strength = d.double(forKey: "strength")
         push = d.double(forKey: "push")
@@ -37,6 +38,7 @@ import SwiftUI
         gear = d.bool(forKey: "gear")
         next = d.bool(forKey: "next")
         rewind = d.bool(forKey: "rewind")
+        last = d.bool(forKey: "last")
         bottom = d.bool(forKey: "bottom")
         welcomed = d.bool(forKey: "welcomed")
         off = Set(d.stringArray(forKey: "off") ?? [])
@@ -60,7 +62,7 @@ import SwiftUI
         AppBar.smart = next
         let learn = next
         Do.q.async { Habits.on = learn }
-        let whole = { [next, rewind, gear] (b: AppBar) in b.having(next: next, rewind: rewind).geared(gear) }
+        let whole = { [next, rewind, last, gear] (b: AppBar) in b.having(next: next, rewind: rewind, last: last).geared(gear) }
         bars = stock.map { whole($0.arranged(layouts[$0.id] ?? Layout(), edit: edits)) }
         // below zero, so nobody mixes the two up
         calls = Dictionary(uniqueKeysWithValues: stock.filter(\.talks).map { ($0.id, whole($0.calling(layouts[$0.id] ?? Layout(), edit: -edits))) })

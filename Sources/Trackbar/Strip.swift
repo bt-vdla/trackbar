@@ -30,6 +30,7 @@ struct Strip {
 
     var edge: Float = 0.82    // above this = strip
     var grabbed = false       // holding a slider, so drifting out of the strip is fine
+    var choosing = false      // picking an app. go well below the strip and you've changed your mind
     var up = false            // the bar's on screen
     var open = false          // it's only just been used, so you can land a bit low
     private(set) var force = 0.0   // how hard the one we're following is pressing. about 50 for a rest, 150 for a click
@@ -72,7 +73,7 @@ struct Strip {
             let leaving = fresh && !slid && dy > 0.05 && dy > dx                                 // straight up or down, so mousing
             let gaveUp = !slid && dy > 0.25 && dy > dx * 2                                       // rested, then went off to mouse
             let thumb = bottom && !slid && down.count > 1   // just resting there while another finger points
-            if scrolling || leaving || !grabbed && (gaveUp || thumb) { owned = [] }
+            if scrolling || leaving || !grabbed && (gaveUp || thumb) || choosing && f.pad.pos.y < min(edge, landed.y) - 0.3 { owned = [] }
         }
         seen = ids
         if down.contains(where: { $0.pressure > 0 }) { feels = true }

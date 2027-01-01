@@ -130,6 +130,10 @@ enum Check {
         expect(s.frame([f(1, 0.4, 0.7), f(2, 0.6, 0.7)], at: 1) == nil, "but two fingers still scroll")
         s = Strip(); _ = s.frame([f(1, 0.5, 0.9)], at: 1); s.grabbed = true
         expect(s.frame([f(1, 0.5, 0.6)], at: 1.4) == .move(0.5), "unless you're holding a slider")
+        s = Strip(); _ = s.frame([f(1, 0.95, 0.9)], at: 1); s.grabbed = true; s.choosing = true; _ = s.frame([f(1, 0.7, 0.8)], at: 1.4)
+        expect(s.frame([f(1, 0.6, 0.65)], at: 1.6) != .cancel && s.frame([f(1, 0.6, 0.4)], at: 1.8) == .cancel, "picking an app, you can drift a bit, but sliding right down means never mind")
+        s = Strip(); s.open = true; _ = s.frame([f(1, 0.95, 0.7)], at: 1); s.grabbed = true; s.choosing = true; _ = s.frame([f(1, 0.7, 0.6)], at: 1.4)
+        expect(s.frame([f(1, 0.6, 0.5)], at: 1.6) != .cancel && s.frame([f(1, 0.6, 0.3)], at: 1.8) == .cancel, "and it goes by where you landed")
         s = Strip(); s.up = true; _ = s.frame([f(1, 0.5, 0.9)], at: 1); s.grabbed = true
         expect(s.frame([f(1, 0.5, 0.8)], at: 1.1) == .cancel && !s.holdsMoves(1.3), "but going straight down off the tabs is mousing")
         s = Strip(); s.open = true; _ = s.frame([f(1, 0.5, 0.9)], at: 1); s.grabbed = true
@@ -284,10 +288,12 @@ enum Check {
         expect(icon(), "a tab gets its own icon, or one from the same site, and never another site's")
         let sp = AppBar.spotify, song = sp.controls.firstIndex { $0.name == "Song" }!, sx = sp.zones()[song].range.lowerBound + 0.1
         m = Model(); m.pose(sp, ["Song": Reading(value: 0.5, seconds: 200)], x: 0, hover: nil, grabbed: nil); m.visible = true
-        m.handle(.down(sx), 40); m.handle(.move(sx + 0.005), 40.1)
-        expect(m.grabbed == song && m.readings["Song"]!.value == 0.5, "resting on a song doesn't move it")
-        m.handle(.move(sx + 0.05), 40.2)
-        expect(m.readings["Song"]!.value > 0.6, "sliding does")
+        m.handle(.down(sx), 40); for k in 1...40 { m.handle(.move(sx + 0.1 * Double(k) / 40), 40 + Double(k) * 0.01, force: 50) }
+        expect(m.grabbed == nil && m.readings["Song"]!.value == 0.5, "sliding over a song doesn't skip around in it")
+        for k in 1...10 { m.handle(.move(sx + 0.1), 41 + Double(k) * 0.01, force: 130) }
+        expect(m.grabbed == song && m.readings["Song"]!.value == 0.5, "pressing takes hold, and it's still where it was")
+        m.handle(.move(sx + 0.15), 41.2, force: 130)
+        expect(m.readings["Song"]!.value > 0.6, "then sliding moves it")
         m.letGo()
         expect(AppBar.site("https://www.example.com/a?b=c") == "example.com" && AppBar.site("") == "" && AppBar.site("about:blank") == "", "only the site's name is kept")
 
@@ -428,8 +434,8 @@ enum Check {
         do {
             let w = AppBar.word, end = { (b: AppBar) in b.controls[b.tail...].map(\.id) }, still = { (b: AppBar) in b.zones()[...w.mine].map(\.range) == w.zones()[...w.mine].map(\.range) && abs(b.zones().last!.range.upperBound - 1) < 0.0001 }
             let ringing = w.calling(true), g = w.geared(true), both = g.calling(true)
-            expect(end(w) == ["More", "Rewind", "Brightness", "Volume", "Mute"], "nothing on the right you didn't ask for")
-            expect(end(ringing) == end(w) + ["Mute Me"] && end(g) == end(w) + [AppBar.gear.id] && end(both) == end(w) + ["Mute Me", AppBar.gear.id], "your mic's on the end during a call, and settings after that if you want it")
+            expect(end(w) == ["More", "Rewind", "Brightness", "Volume", "Mute", AppBar.lastApp], "nothing on the right you didn't ask for")
+            expect(end(ringing) == end(w).dropLast() + ["Mute Me", AppBar.lastApp] && end(g) == end(w).dropLast() + [AppBar.gear.id, AppBar.lastApp] && end(both) == end(w).dropLast() + ["Mute Me", AppBar.gear.id, AppBar.lastApp], "your mic's next to mute during a call, then settings if you want it, and the corner stays the corner")
             expect([w, ringing, g, both].allSatisfy(still), "and your app's keys don't move for any of it")
             expect(end(ringing.calling(false)) == end(w) && end(both.calling(false)) == end(g) && ringing.calling(false).zones().map(\.range) == w.zones().map(\.range) && end(ringing.calling(true)) == end(ringing), "and it's all back once you hang up")
             let whole = AppBar.more.calling(true)
@@ -526,7 +532,7 @@ enum Check {
                 let i = b.controls.firstIndex { $0.id == k }!, r = b.zones()[i].range, x = r.upperBound - 0.05
                 m = Model(); m.pose(b, [k: r0], x: 0, hover: nil, grabbed: nil); m.visible = true; t += 1; m.handle(.down(x), t); m.x = x
                 go(x - 0.02, 40, 40)
-                expect(m.grabbed == i, "\(k): a light slide's still a slide")
+                expect(m.grabbed == (k == "Song" ? nil : i), "\(k): a light slide's \(k == "Song" ? "not enough" : "still a slide")")
                 go(x - 0.02, 100, 30); go(x - 0.02, 40, 20)
                 expect(m.grabbed == nil, "\(k): pressing and easing off gets you out")
                 go(1, 40, 30)
@@ -629,6 +635,87 @@ enum Check {
             let felt = Tick.allCases.map { Motor.bumps($0).map { "\($0.amp) \($0.ms) \($0.gap)" }.joined(separator: ",") }
             expect(Set(felt).count == felt.count && Tick.allCases.allSatisfy { Motor.bumps($0).allSatisfy { (0.01...1).contains($0.amp) } && Motor.bumps($0).reduce(0) { $0 + $1.ms + $1.gap } < 160 }, "no two feel the same, and none drag on")
         }
+        // --- back to another app ---
+        do {
+            let n = 9, b = AppBar.dia, i = b.controls.count - 1, r = b.zones()[i].range, x = (r.lowerBound + r.upperBound) / 2
+            let apps = Reading(items: (1...n).map { "App \($0)" }, ids: (1...n).map { "a.\($0)" }, index: n - 1), tabs = Reading(items: Array(repeating: "x", count: 40), index: 30)
+            var m = Model(), t = 1.0
+            func start() { m = Model(); m.pose(b, [AppBar.lastApp: apps, "Tabs": tabs], x: 0, hover: nil, grabbed: nil); m.visible = true; t += 1; m.handle(.down(x), t) }
+            func go(_ to: Double, _ force: Double?, _ k: Int = 20) { let a = m.x; for j in 1...k { t += 0.01; m.handle(.move(a + (to - a) * Double(j) / Double(k)), t, force: force) } }
+            var at: Int { m.readings[AppBar.lastApp]!.index }
+            expect(b.controls[i].id == AppBar.lastApp && r.upperBound > 0.999 && b.geared(true).controls.last?.id == AppBar.lastApp && b.calling(true).controls.last?.id == AppBar.lastApp && b.geared(true).calling(true).controls.suffix(3).map(\.id) == [AppBar.mic.id, AppBar.gear.id, AppBar.lastApp], "it's always the one in the corner")
+            expect(!b.having(next: true, rewind: true, last: false).controls.contains { $0.id == AppBar.lastApp } && b.having(next: true, rewind: false).controls.last?.id == AppBar.lastApp, "unless you don't want it")
+            start(); m.handle(.up, t + 0.1)
+            expect(m.pulses[AppBar.lastApp] == 1 && m.opened == nil, "a tap takes you back")
+            start(); go(x, 50, 60); m.handle(.up, t)
+            expect(m.pulses.isEmpty && m.opened == nil && m.grabbed == nil, "resting there doesn't")
+            start(); go(x, 120)
+            expect(m.opened == i && m.grabbed == i && at == n - 1, "a press opens it, on the last one you were in")
+            let f = m.bar.frames(open: i), w = f[i]!
+            expect(w.x + w.width == AppBar.size.width && w.width == AppBar.reach(n) && f.enumerated().allSatisfy { k, g in k == i || g.map { $0.x + $0.width <= w.x } ?? true }, "nothing's under it")
+            go(x - 2.2 * w.width / AppBar.size.width / Double(n), 120)
+            expect(at == n - 3, "slide left and you go further back")
+            go(m.x, 40, 60)
+            expect(m.opened == i && at == n - 3, "you can relax, and it waits for you to lift")
+            go(0, 120, 60)
+            expect(at == 0, "all the way")
+            go(m.x + 1.1 * w.width / AppBar.size.width / Double(n), 120)
+            expect(at == 1, "and it comes straight back from the end")
+            m.handle(.up, t)
+            expect(m.opened == nil && m.grabbed == nil, "letting go closes it")
+            func mid(_ id: String) -> Double { let z = b.zones()[b.controls.firstIndex { $0.id == id }!].range; return (z.lowerBound + z.upperBound) / 2 }
+            func land(_ at: Double) { t += 1; m.handle(.down(at), t) }
+            land(x - 0.06); go(x - 0.06, 50)
+            expect(m.hover != i, "tap where you lifted, and you get what's there now")
+            start(); go(x, 120); go(mid("Volume"), 120); m.handle(.up, t); land(mid("Volume"))
+            expect(b.controls[m.hover!].id == "Volume", "even if it's right where you picked one")
+            // --- your tabs under it ---
+            start(); m.handle(.up, t + 0.5); land(mid("Tabs")); go(m.x, 120); go(m.x - 0.12, 120); m.handle(.up, t)
+            let row = m.readings["Tabs"]!, rolled = m.firstTab, new = Model()
+            new.pose(b, ["Tabs": row], x: 0, hover: nil, grabbed: nil)
+            expect(new.firstTab != rolled, "slide through your tabs and the row stays where you left it")
+            for k in ["Volume", "Brightness", AppBar.lastApp] {
+                land(k == AppBar.lastApp ? x : mid(k)); go(m.x, 120)
+                let opened = m.opened != nil
+                m.set(b.controls.first { $0.id == "Tabs" }!, row)   // it asks your browser again every second
+                expect(opened && m.first(b.controls[i]) == 0, "\(k): every app's still there")
+                m.handle(.up, t)
+                expect(m.firstTab == rolled && m.readings["Tabs"]!.index == row.index, "\(k): and so are your tabs")
+            }
+            // --- not by accident ---
+            start(); go(x, nil, 40)
+            expect(m.opened == nil, "resting doesn't open it, on a trackpad that can't tell")
+            m.press()
+            expect(m.opened == i && m.grabbed == i, "a whole click does")
+            m.handle(.up, t)
+            start(); go(x, nil, 25); m.handle(.up, t)
+            expect(m.pulses[AppBar.lastApp] == 1, "and a slow tap's still a tap")
+            start(); m.handle(.up, t + 0.5); land(mid("Mute")); go(m.x, 50, 10); m.press(); go(x, 120, 30)
+            expect(m.pulses["Mute"] == 1 && m.opened == nil, "click mute and roll off it, and you stay in your app")
+            m.handle(.up, t)
+            // --- over whatever's there, in both looks ---
+            let s = Settings.shared, glass = s.glass
+            defer { s.glass = glass }
+            for look in [false, true] {
+                s.glass = look
+                for b in AppBar.all where b.controls.contains(where: { $0.kind == .picker && $0.id != AppBar.lastApp }) { for n in [1, 8, 12, 16, 40] {
+                    let i = b.controls.count - 1, apps = Reading(items: Array(repeating: "x", count: n), index: n - 1), others = b.controls.filter { $0.kind == .picker && $0.id != AppBar.lastApp }
+                    m = Model(); m.pose(b, Dictionary(others.map { ($0.id, tabs) }, uniquingKeysWith: { a, _ in a }).merging([AppBar.lastApp: apps]) { $1 }, x: 0, hover: nil, grabbed: nil); m.visible = true
+                    land(x); go(x, 120); others.forEach { m.set($0, tabs) }
+                    let w = b.controls[i].with { $0.opens = AppBar.reach(n) }.opens! - AppBar.inset(look), show = AppBar.tabs(n, in: w).show
+                    expect(m.opened == i && m.firstApp == max(n - show, 0), "\(b.name), \(look ? "glass" : "black"): \(n) apps fit over it")
+                    m.handle(.up, t)
+                } }
+            }
+            for n in [0, 1, 2, 5, 30] {
+                m = Model(); m.pose(b, [AppBar.lastApp: Reading(items: (0..<n).map { "\($0)" }, ids: (0..<n).map { "\($0)" }, index: max(n - 1, 0))], x: 0, hover: nil, grabbed: nil); m.visible = true; t += 1; m.handle(.down(x), t)
+                go(x, 120); go(x - 0.5, 120); let g = m.bar.frames(open: m.opened)[i]!; m.handle(.up, t)
+                expect(g.x >= 0 && g.width <= AppBar.size.width && (n == 0 || (0..<n).contains(at)), "\(n) apps are fine")
+            }
+            Recent.moved(to: "nobody")
+            expect(Recent.order == ["nobody"] + Recent.onScreen(), "just started, and it goes by what's on top")
+            expect(Recent.bump("b", ["a", "b", "c"]) == ["b", "a", "c"] && Recent.sort(["x", "a", "c", "b"], by: ["b", "gone", "a", "c"], here: "b") == ["a", "c", "x"], "newest first, then the rest, and never the one you're in or one that's closed")
+        }
         // --- rewind ---
         do {
             typealias I = Rewind.Item
@@ -668,7 +755,7 @@ enum Check {
             m.handle(.down(x), 2); m.press(); m.handle(.up, 2.1)
             expect(m.pulses[AppBar.nextKey] == 1, "a real press does")
             for b in AppBar.all { let f = b.frames(); expect(b.tail == b.mine + 1 && f[b.mine]! == (AppBar.room + AppBar.stripGap, AppBar.nextWidth), "it's in the same spot on the \(b.name) bar") }
-            let off = AppBar.word.having(next: false, rewind: false)
+            let off = AppBar.word.having(next: false, rewind: false, last: false)
             expect(off.controls.map(\.id) == Array(AppBar.word.controls[..<AppBar.word.mine].map(\.id)) + ["More", "Brightness", "Volume", "Mute"], "and it all goes away if you'd rather")
         }
         // reads the app's own dictionary, doesn't talk to it

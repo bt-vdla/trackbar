@@ -2,7 +2,7 @@ import Foundation
 
 // turns one finger into hovers, presses and drags. no ui or hardware in here so --check can test it
 struct Hand {
-    struct Zone { var range: ClosedRange<Double>; var drags: Bool; var firm = false; var peeks = false; var width: Double { range.upperBound - range.lowerBound } }
+    struct Zone { var range: ClosedRange<Double>; var drags: Bool; var firm = false; var peeks = false; var taps = false; var width: Double { range.upperBound - range.lowerBound } }
     enum Out: Equatable { case show, hover(Int?), tick, press(Int, tapped: Bool), grab(Int), drag(Int, Double), drop(Int), half(Int), ease(Int), full(Int), free(Int), lift }   // half = pressed lightly to look. ease = changed your mind. full = and you meant it, on something you're sliding. free = eased off a slider, so you're back on the bar
 
     static let rest = 0.08       // hold this long and the bar shows up
@@ -30,7 +30,7 @@ struct Hand {
         t0 = t; x0 = nx; x = nx; far = 0; stillX = nx; stillT = t
         defer { kept = nil }
         guard up else { hover = nil; return [] }
-        if let k = kept, zones.indices.contains(k.i), !zones[k.i].drags, abs(nx - k.x) < Hand.near(zones[k.i]) { hover = k.i } else { hover = Hand.zone(nx, nil, zones) }
+        if let k = kept, zones.indices.contains(k.i), !zones[k.i].drags || zones[k.i].taps, abs(nx - k.x) < Hand.near(zones[k.i]) { hover = k.i } else { hover = Hand.zone(nx, nil, zones) }
         // bar's already up, so landing on a slider means you want it
         if let h = hover, zones[h].drags, !zones[h].firm { grabbed = h; return [.show, .hover(h), .grab(h)] }
         return [.show, .hover(hover)]
@@ -46,7 +46,7 @@ struct Hand {
         if let g = grabbed {
             if abs(nx - stillX) > 0.012 { stillX = nx; stillT = t }
             // the ones you can look at go by the looking
-            let peeks = zones[g].peeks, on = peeks ? soft : held ?? true
+            let peeks = zones[g].peeks, on = zones[g].taps || (peeks ? soft : held ?? true)   // the apps stay open till you lift. easing off a bit isn't picking one
             if !peeks, held == true { firmed = true }
             if on || !firmed || held == nil {
                 looseAt = nil
@@ -75,9 +75,10 @@ struct Hand {
         let z = wasShown && far < 0.03 ? hover : Hand.zone(nx, hover, zones)
         if z != hover { if let h = half { half = nil; looked = true; out.append(.ease(h)) }; hover = z; out += [.hover(z), .tick] }
         if abs(nx - stillX) > 0.012 { stillX = nx; stillT = t }
+        // the apps take a press of their own. resting there is only reading the name
         // once you've let go of one, only a press gets you another. or resting would put you straight back in
         let press = freed ? held == true : hover.flatMap { zones[$0].firm ? push : nil }
-        if let h = hover, zones[h].drags, press.map({ $0 && t - stillT >= Hand.calm }) ?? (t - stillT >= Hand.grabAfter) { grabbed = h; firmed = !zones[h].peeks && held == true; out.append(.grab(h)) }
+        if let h = hover, zones[h].drags, !(pressed && zones[h].taps), press.map({ $0 && t - stillT >= Hand.calm }) ?? (!zones[h].taps && t - stillT >= Hand.grabAfter) { grabbed = h; firmed = !zones[h].peeks && held == true; out.append(.grab(h)) }
         return out + squeeze(t, soft, zones)
     }
 
@@ -105,12 +106,12 @@ struct Hand {
     mutating func up(_ t: Double, cancelled: Bool, _ zones: [Zone]) -> [Out] {
         guard touching else { return [] }
         touching = false
-        if let h = hover, shown, !cancelled { kept = (h, x) }
+        if let h = hover, shown, !cancelled, grabbed == nil { kept = (h, x) }
         defer { grabbed = nil; hover = nil; half = nil }
         let ease = half.map { [Out.ease($0)] } ?? []   // looking isn't choosing
         if let g = grabbed { return ease + [.drop(g), .lift] }
         // a tap only counts if you could see what you were tapping
-        if !cancelled, wasShown, !pressed, !looked, half == nil, t - t0 < 0.3, far < 0.03, let h = hover, !zones[h].drags { return [.press(h, tapped: true), .lift] }
+        if !cancelled, wasShown, !pressed, !looked, half == nil, t - t0 < 0.3, far < 0.03, let h = hover, !zones[h].drags || zones[h].taps { return [.press(h, tapped: true), .lift] }
         return ease + [.lift]
     }
 

@@ -181,7 +181,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let usual = AppBar.for(id, in: s.bars, off: [])
         let bar = trying ?? (id != nil && id == talking ? usual.flatMap { s.calls[$0.id] } : nil) ?? usual, on = !away && (trying != nil || bar.map { !s.off.contains($0.id) } ?? false)
         if !away, let bar { model.use(bar); model.front = front }
-        if let id { Do.q.async { Next.moved(to: id) } }
+        // having a look at an app isn't going there
+        if let id { if model.peeking == nil { Recent.moved(to: id) }; Do.q.async { Next.moved(to: id) } }
         if !away { model.prime() }
         let edge = on ? Float(1 - s.strip) : 2   // 2 = no strip at all
         Trackpad.shared.lock.with { Trackpad.shared.strip.edge = edge }

@@ -55,7 +55,7 @@ struct BarView: View {
 
     private func keys(_ h: Double) -> some View {
         ZStack(alignment: .topLeading) {
-            Keys(m: m, bar: m.bar, frames: m.bar.frames(), from: 0, to: m.bar.mine).id(m.bar.id)
+            Keys(m: m, bar: m.bar, frames: m.bar.frames(open: m.opened), from: 0, to: m.bar.mine).id(m.bar.id)
                 .transition(m.from.map { calm ? .opacity : .opacity.combined(with: .scale(scale: 0.12, anchor: UnitPoint(x: $0, y: 0.5))) } ?? .opacity)   // out of the key you pressed
             // stays put while the app side changes
             if m.bar.mine < m.bar.controls.count {
@@ -211,7 +211,7 @@ struct KeyView: View {
         case .slider: if isKey { Glyph(name: c.icon, level: level) } else { slider }
         case .song: song
         case .jog: if isKey { Glyph(name: c.icon) } else { jog }
-        case .picker: picker
+        case .picker: if isKey { app } else { picker }
         }
     }
 
@@ -287,9 +287,15 @@ struct KeyView: View {
         .padding(.horizontal, 14)
     }
 
+    // where a tap takes you
+    @ViewBuilder private var app: some View {
+        if let i = r.icons.last ?? nil { Image(nsImage: i.image).resizable().interpolation(.high).frame(width: 24, height: 24).id(r.ids.last).transition(.opacity).animation(.easeOut(duration: 0.2), value: r.ids.last) }
+        else { Glyph(name: c.icon) }
+    }
+
     @ViewBuilder private var picker: some View {
         if r.items.isEmpty { Text(r.title).font(.system(size: 13)).lineLimit(1).padding(.horizontal, 12) }
-        else { Tabs(r: r, first: m.firstTab, held: held, width: width).background(glass ? .clear : .black) }
+        else { Tabs(r: r, first: m.first(c), held: held, width: width, icon: c.id == AppBar.lastApp ? 24 : 16).background(glass ? .clear : .black) }
     }
 
     private func clock(_ s: Double) -> String {
@@ -408,6 +414,7 @@ private struct Tabs: View {
     let first: Int
     let held: Bool
     let width: Double
+    var icon = 16.0
     @Environment(\.glass) private var glass
 
     var body: some View {
@@ -417,7 +424,7 @@ private struct Tabs: View {
             ForEach(first..<max(min(last, n), first), id: \.self) { i in
                 let me = i == r.index
                 HStack(spacing: 7) {
-                    SiteBadge(icon: r.icons.indices.contains(i) ? r.icons[i] : nil, site: r.sites.indices.contains(i) ? r.sites[i] : "", title: r.items[i])
+                    SiteBadge(icon: r.icons.indices.contains(i) ? r.icons[i] : nil, site: r.sites.indices.contains(i) ? r.sites[i] : "", title: r.items[i], size: icon)
                     if me { Text(r.items[i]).font(.system(size: 13)).lineLimit(1) }
                 }
                 .padding(.horizontal, me ? 9 : 0)
@@ -440,10 +447,11 @@ private struct Tabs: View {
 struct SiteBadge: View {
     let icon: SiteIcon?
     let site: String, title: String
+    var size = 16.0
     var body: some View {
         // #12 = slide 12. a number doesn't need a tile
         if site.hasPrefix("#"), Int(site.dropFirst()) != nil { Text(site.dropFirst()).font(.system(size: 13, weight: .medium)).monospacedDigit().fixedSize() }
-        else { tile.frame(width: 16, height: 16).clipShape(.rect(cornerRadius: 3.5, style: .continuous)) }
+        else { tile.frame(width: size, height: size).clipShape(.rect(cornerRadius: 3.5, style: .continuous)) }
     }
 
     @ViewBuilder private var tile: some View {

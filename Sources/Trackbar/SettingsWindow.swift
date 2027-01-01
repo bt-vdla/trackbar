@@ -200,7 +200,7 @@ private struct GeneralPage: View {
                 row("Slider Press", s.push < 1 ? "Just rest" : s.push < 66 ? "Light" : s.push < 91 ? "Medium" : "Firm") {
                     Slider(value: Binding(get: { max(s.push, 40) }, set: { s.push = $0 < 45 ? 0 : $0 }), in: 40...120).accessibilityLabel("Slider Press")
                 }
-                .help("How hard you press to open volume and brightness")
+                .help("How hard you press for volume, brightness and songs")
                 row("Next Key") {
                     HStack(spacing: 14) {
                         Toggle("Next Key", isOn: $s.next).labelsHidden().toggleStyle(.switch)
@@ -212,10 +212,14 @@ private struct GeneralPage: View {
                     Toggle("Rewind", isOn: $s.rewind).labelsHidden().toggleStyle(.switch)
                 }
                 .help("Slide back and forth through undo and redo")
+                row("Last App") {
+                    Toggle("Last App", isOn: $s.last).labelsHidden().toggleStyle(.switch)
+                }
+                .help("Tap the corner to go back an app. Press it to see everything you've got open")
                 row("Settings Button") {
                     Toggle("Settings Button", isOn: $s.gear).labelsHidden().toggleStyle(.switch)
                 }
-                .help("Opens this window from the far right of the bar")
+                .help("Opens this window from near the end of the bar")
                 row("Film Mode") {
                     Toggle("Film Mode", isOn: Binding(get: { film.on }, set: { film.on = $0 })).labelsHidden().toggleStyle(.switch)
                 }
@@ -273,7 +277,7 @@ struct LookPicture: View {
     var size = CGSize(width: 250, height: 104), scale = 0.72
     @State private var m = Model()
     var body: some View {
-        let b = AppBar.everywhere.having(next: AppBar.smart, rewind: Settings.shared.rewind).geared(Settings.shared.gear), h = BarView.tall(glass), x = AppBar.size.width - AppBar.stripWidth
+        let b = AppBar.everywhere.having(next: AppBar.smart, rewind: Settings.shared.rewind, last: Settings.shared.last).geared(Settings.shared.gear), h = BarView.tall(glass), x = AppBar.size.width - AppBar.stripWidth
         ZStack {
             LinearGradient(colors: [Color(0x3A7BD5), Color(0x8E54C9), Color(0xF08A5D)], startPoint: .topLeading, endPoint: .bottomTrailing)
             Keys(m: m, bar: b, frames: b.frames(), from: b.tail, to: b.controls.count)

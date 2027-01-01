@@ -43,10 +43,12 @@ enum Shot {
         if has("calling") || has("muted") { bar = bar.calling(true); r[AppBar.mic.id] = Reading(on: has("muted")) }
         // unfold = that key, opened up
         if let i = CommandLine.arguments.firstIndex(of: "unfold"), let k = at(CommandLine.arguments[i + 1]), let b = bar.unfolding(bar.controls[k]) { bar = b }
+        // recent = what you've got open, on the key in the corner. resting = your finger's only on it
+        if has("recent") { r[AppBar.lastApp] = Recent.read() }
         // on = which key the finger's on. volume = the strip's slider, open
         let on = CommandLine.arguments.firstIndex(of: "on").flatMap { i in CommandLine.arguments.count > i + 1 ? at(CommandLine.arguments[i + 1]) : nil }
         let slid = CommandLine.arguments.contains("slid") ? at("Volume") : nil
-        m.pose(bar, r, x: 0.5, hover: slid ?? on, grabbed: slid ?? on.flatMap { bar.controls[$0].drags ? $0 : nil })
+        m.pose(bar, r, x: 0.5, hover: slid ?? on, grabbed: slid ?? on.flatMap { bar.controls[$0].drags && !has("resting") ? $0 : nil })
         let hi = Welcome(m), page = ["hello": Welcome.Step.hello, "apps": .apps, "look": .look, "allow": .access, "try": .play, "yours": .yours][name]
         if let page { hi.go(page) }
         // a fake finger goes through the real checklist. done = it lifts too

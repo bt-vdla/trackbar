@@ -14,6 +14,9 @@ struct SiteIcon: Equatable {
         back = SiteIcon.backing(image)
     }
 
+    // an app's icon already comes with its own back
+    init?(app i: NSImage?) { guard let i, i.isValid else { return nil }; image = i; back = .none }
+
     private static func backing(_ image: NSImage) -> Backing {
         let n = 8
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: n, pixelsHigh: n, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,

@@ -8,6 +8,7 @@ extension AppBar {
         light.with { $0.opens = stripWidth }.join,
         sound.with { $0.opens = stripWidth }.join,
         mute.join,
+        last.join,
     ])
 
     static let more = AppBar(name: "Control Strip", apps: [], controls: [
@@ -34,6 +35,12 @@ extension AppBar {
     static let rewind = Control(name: "Rewind", icon: "clock.arrow.circlepath", kind: .jog(every: 0.022), width: 60, read: { Rewind.read() })
         .with { $0.opens = stripWidth; $0.onApp = true; $0.tries = { Rewind.step($0) } }
 
+    // in the corner, so you can hit it without looking. tap and you're back where you were. press, and there's everything else you've got open,
+    // the newest under your finger. slide left to go further back, and let go to go there
+    static let lastApp = "Last App"
+    static let last = Control(name: lastApp, icon: "square.on.square", kind: .picker, width: 60, read: { Recent.read() }, run: { Recent.back() }, pick: { r in if r.ids.indices.contains(r.index) { Do.open(r.ids[r.index]) } })
+        .with { $0.opens = stripWidth }
+
     static let gear = Control.button("Trackbar Settings", "gearshape.fill") { DispatchQueue.main.async { Settings.shared.open() } }
 
     // however many there are, they split the same room. so your app's keys never move
@@ -47,12 +54,14 @@ extension AppBar {
         return b
     }
 
-    // settings on the end, if you want it
-    func geared(_ on: Bool) -> AppBar { on && tail < controls.count ? ending(controls[tail...] + [AppBar.gear.join]) : self }
-    // without the smart key, or without rewind, if you'd rather
-    func having(next: Bool, rewind: Bool) -> AppBar {
+    // settings near the end, if you want it
+    func geared(_ on: Bool) -> AppBar { on && tail < controls.count ? ending(AppBar.before(last: [AppBar.gear.join], Array(controls[tail...]))) : self }
+    // the corner's taken
+    private static func before(last new: [Control], _ keys: [Control]) -> [Control] { keys.filter { $0.id != lastApp } + new + keys.filter { $0.id == lastApp } }
+    // without the smart key, or rewind, or the one that goes back, if you'd rather
+    func having(next: Bool, rewind: Bool, last: Bool = true) -> AppBar {
         guard tail < controls.count else { return self }
-        var b = rewind ? self : ending(controls[tail...].filter { $0.id != AppBar.rewind.id })
+        var b = rewind && last ? self : ending(controls[tail...].filter { $0.id != AppBar.rewind.id || rewind }.filter { $0.id != AppBar.lastApp || last })
         if !next, b.tail > b.mine { b.controls.remove(at: b.mine) }
         return b
     }
@@ -74,7 +83,7 @@ extension AppBar {
             return AppBar(name: name, apps: apps, id: id, controls: on ? controls + [AppBar.mic.with { $0.width = 66 }] : controls.filter { $0.id != AppBar.mic.id }, strip: [])
         }
         var keys = controls[tail...].filter { $0.id != AppBar.mic.id }
-        if on { keys.insert(AppBar.mic.join, at: keys.last?.id == AppBar.gear.id ? keys.count - 1 : keys.count) }
+        if on { keys.insert(AppBar.mic.join, at: keys.firstIndex { [AppBar.gear.id, AppBar.lastApp].contains($0.id) } ?? keys.count) }
         return ending(keys)
     }
 }

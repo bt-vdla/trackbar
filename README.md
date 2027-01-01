@@ -40,7 +40,10 @@ To update, quit Trackbar, run `git pull` in that folder, then the last three lin
 | press a bit harder on volume or brightness | it opens into a slider, keep going to change it |
 | press deeper on a key with a dot, or hold it | it unfolds. Share Screen in Teams turns into screen, window and sound. Not finished: it opens, but picking one doesn't share yet |
 | ease off a slider without lifting | you're back on the bar, slide on to any other key |
-| pause on a song, slides or a wheel, then slide | change it, one tick per notch |
+| pause on slides or a wheel, then slide | change it, one tick per notch |
+| press on a song, then slide | scrub it. ease off or lift and it jumps there |
+| tap the far right corner | you're back in the app you were just in |
+| press the corner, then slide | every app you've got open, newest first. lift and you're in it |
 | tap the little arrow | the whole control strip: media keys, Mission Control, Apps |
 | press on your browser's tabs, then slide | go through them. ease off or lift and you're on that one |
 | press lightly and hold on slides, text styles or Quick Look | see it first. ease off and it goes back, press all the way and it stays |
@@ -55,7 +58,7 @@ Rather use the bottom edge? Switch it in settings. Thumbs rest there, so the bar
 
 ![The bars for Dia, WhatsApp, Claude, Outlook, a Teams call, Word, PowerPoint, Excel, Finder and Music](docs/bars.png)
 
-From the top: Dia, WhatsApp, Claude, Outlook, a Teams call, Word, PowerPoint, Excel, Finder and Music. The left belongs to the app you're in. The colored key is [a guess at what's next](#the-next-key). The right side stays put: Rewind, brightness, volume and mute. Apps without a bar of their own get media keys and Mission Control.
+From the top: Dia, WhatsApp, Claude, Outlook, a Teams call, Word, PowerPoint, Excel, Finder and Music. The left belongs to the app you're in. The colored key is [a guess at what's next](#the-next-key). The right side stays put: Rewind, brightness, volume, mute and the app you were just in. Apps without a bar of their own get media keys and Mission Control. The pictures are from before the corner key.
 
 <details>
 <summary><b>see the bar for each app</b></summary>
@@ -103,6 +106,10 @@ Press a bit harder on volume or brightness and the key opens into a slider under
 
 Press and slide, and they roll by with their own site icons. Stop on the one you want and ease off.
 
+## back to any app
+
+The far right corner shows the app you were just in. Tap it and you're back. Press it and it opens into everything you've got open, newest under your finger. Slide left to go further back, and lift on the one you want. Changed your mind? Slide well away from the edge. There's a switch for it in settings.
+
 ## the next key
 
 <picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/still/next.webp"><img src="docs/next.webp" alt="Close up of the Next key turning from a blue Save into a purple Join for a meeting in 2 minutes, then into an orange key that goes back to Claude"></picture>
@@ -119,9 +126,9 @@ Press on Rewind and slide left to go back through everything you did, one tick a
 
 ## on a call
 
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/still/call.webp"><img src="docs/call.webp" alt="Close up of the Teams call bar. Leave asks first, and the mic key at the end turns red when it is muted"></picture>
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/still/call.webp"><img src="docs/call.webp" alt="Close up of the Teams call bar. Leave asks first, and the mic key turns red when it is muted"></picture>
 
-There's a mute key for your mic at the end of the bar, in any app, and it's red while you're muted. A red mic shows up in your menu bar too, so you know even when the bar's gone. Click it to unmute.
+There's a mute key for your mic near the end of the bar, in any app, and it's red while you're muted. A red mic shows up in your menu bar too, so you know even when the bar's gone. Click it to unmute.
 
 Teams, WhatsApp, your browser and any app you add have a second bar for when you're on a call in them. Pick **On a Call** on the app's page in settings and set it up like the other one.
 
@@ -135,7 +142,7 @@ You start with the black one, drawn to match the real Touch Bar. The other one i
 
 <picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/still/settings.webp"><img src="docs/settings.webp" alt="The Finder page in settings. The Screenshot key gets dragged onto the bar, and Reset puts it back"></picture>
 
-Open Trackbar from your apps. It starts with your Mac, and there's a switch for that in there too. Want a shortcut? Turn on **Settings Button** and there's a gear at the end of the bar.
+Open Trackbar from your apps. It starts with your Mac, and there's a switch for that in there too. Want a shortcut? Turn on **Settings Button** and there's a gear near the end of the bar.
 
 - **Every bar has a page**, and so does the default one. Drag keys around, drag them off, or pull in one of the spares. While you're there, the real bar on your trackpad is the one you're editing.
 - **New Shortcut** makes a key out of any keyboard shortcut, with your name and icon on it.
@@ -207,7 +214,7 @@ Then add `.reminders` to `AppBar.all`. Icons are Apple's Touch Bar icons or SF S
 
 **[Nithin Aruswamy](https://nithinaruswamy.com)** made Trackbar ([GitHub](https://github.com/nithinaru), [original](https://github.com/nithinaru/trackbar)). The idea is Nithin's, and so is everything this version stands on: reading the trackpad, the haptic ticks, holding the cursor still, the Liquid Glass bar, the first app bars with their scrubbers, tabs and wheels, the welcome, film mode, and the little apple holding a glass bar. If you like this, [star the original](https://github.com/nithinaru/trackbar). It has a ready-made download too.
 
-**[Bharat Vedula](https://www.diisruption.com/)** made this fork ([GitHub](https://github.com/bt-vdla)). It adds the black Touch Bar look, key names, pressing deeper, the Next key, Rewind, muting on calls, the settings window, and bars for WhatsApp, Claude, Outlook, Teams, Word, PowerPoint, Excel, Finder, Mail, Messages, Notes, Calendar, Photos, Maps and Calculator.
+**[Bharat Vedula](https://www.diisruption.com/)** made this fork ([GitHub](https://github.com/bt-vdla)). It adds the black Touch Bar look, key names, pressing deeper, the Next key, Rewind, going back to any app, muting on calls, the settings window, and bars for WhatsApp, Claude, Outlook, Teams, Word, PowerPoint, Excel, Finder, Mail, Messages, Notes, Calendar, Photos, Maps and Calculator.
 
 [nospeaker](https://github.com/os6/nospeaker) worked out the haptic motor.
 
